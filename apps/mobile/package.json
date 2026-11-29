@@ -10,7 +10,8 @@
         "preview": "vite preview",
         "test": "vitest run",
         "android:sync": "npm run build && cap sync android",
-        "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+        "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+        "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease"
     },
     "devDependencies": {
         "@capacitor/cli": "^8.6.2",
