@@ -28,7 +28,13 @@ and fonts; on phone widths the sidebar is a drawer and an editing toolbar
 - **`node:crypto`**, the core's only Node built-in on this path, is replaced
   with a small SHA-256 shim (`src/shims/nodeCrypto.ts`).
 - Sign-in opens the approval page with Capacitor's Browser plugin and closes
-  it once the device is approved.
+  it once the device is approved. The cloud session is mirrored to
+  `@capacitor/preferences` (`src/core/recovery.ts`) so the app can recover
+  automatically if the OS evicts WebView storage.
+- **Mobile lifecycle** (`src/core/lifecycle.ts`) hooks `@capacitor/app` so
+  returning to the foreground triggers a cloud sync exchange and realtime
+  reconnect, backgrounding flushes pending document edits and history, and
+  Android's back gesture dismisses open sheets/dialogs before navigating back.
 
 The app signs in to `https://app.yeidle.com`; the browser build can use a
 local cloud with `VITE_YEIDLE_CLOUD_URL=http://localhost:8200`.
@@ -70,7 +76,6 @@ work.
 
 ## Not done yet
 
-- Android's back gesture going back a page
 - Hiding keyboard-shortcut hints on phones
 - Opening a file in another app, or its folder
 - Not tried on a phone yet: live updates and cursors over Reverb, images,

@@ -31,6 +31,8 @@ async function start(): Promise<void> {
     document.getElementById('app')!.dataset.page = JSON.stringify(page);
 
     await import('@/app');
+    const { installMobileLifecycle } = await import('./core/lifecycle');
+    void installMobileLifecycle();
 }
 
 start().catch((error: unknown) => {

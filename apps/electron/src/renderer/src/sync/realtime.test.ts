@@ -187,4 +187,76 @@ describe('realtime health', () => {
         expect(realtimeHealth.state).toBe('disabled');
         expect(mocks.echoes).toHaveLength(0);
     });
+
+    it('reconnects on refresh when the previous socket is disconnected or unavailable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: true,
+                json: () => Promise.resolve(enabledConfig),
+            }),
+        );
+        const { realtimeHealth, refreshRealtimeSync } =
+            await import('./realtime');
+
+        await refreshRealtimeSync();
+        mocks.echoes[0].channel.subscribedCallback?.();
+        expect(realtimeHealth.state).toBe('connected');
+
+        // A healthy socket with the same config is kept as-is.
+        await refreshRealtimeSync();
+        expect(mocks.echoes).toHaveLength(1);
+
+        // Once the socket drops, refreshRealtimeSync() tears it down and reconnects.
+        mocks.echoes[0].connection.emit('state_change', {
+            previous: 'connected',
+            current: 'unavailable',
+        });
+        expect(realtimeHealth.state).toBe('unavailable');
+
+        await refreshRealtimeSync();
+        expect(mocks.echoes[0].disconnected).toBe(true);
+        expect(mocks.echoes).toHaveLength(2);
+        expect(realtimeHealth.state).toBe('connecting');
+    });
+
+    it('exchanges with the cloud and reconnects when the window comes back online', async () => {
+        const listeners = new Map<string, Array<() => void>>();
+        vi.stubGlobal('window', {
+            addEventListener: (event: string, listener: () => void) => {
+                const list = listeners.get(event) ?? [];
+                list.push(listener);
+                listeners.set(event, list);
+            },
+        });
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: true,
+                json: () => Promise.resolve(enabledConfig),
+            }),
+        );
+
+        const { initializeRealtimeSync } = await import('./realtime');
+
+        initializeRealtimeSync();
+        await vi.waitFor(() => {
+            expect(mocks.echoes).toHaveLength(1);
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        mocks.echoes[0].connection.emit('state_change', {
+            previous: 'connecting',
+            current: 'disconnected',
+        });
+
+        for (const listener of listeners.get('online') ?? []) {
+            listener();
+        }
+
+        await vi.waitFor(() => {
+            expect(mocks.echoes).toHaveLength(2);
+        });
+        expect(mocks.requestCloudExchange).toHaveBeenCalledOnce();
+    });
 });

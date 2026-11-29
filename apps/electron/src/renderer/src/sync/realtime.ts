@@ -55,6 +55,7 @@ export function realtimeConnection(): RealtimeConnection | null {
 }
 let configRequest: Promise<void> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let onlineListenerAttached = false;
 
 function setRealtimeHealth(
     state: RealtimeConnectionState,
@@ -196,8 +197,11 @@ async function configureRealtimeSync(): Promise<void> {
         clearConfigRetry();
 
         const signature = JSON.stringify(config);
+        const healthy =
+            realtimeHealth.state === 'connected' ||
+            realtimeHealth.state === 'connecting';
 
-        if (echo !== null && signature === activeConfig) {
+        if (echo !== null && signature === activeConfig && healthy) {
             return;
         }
 
@@ -265,4 +269,12 @@ export function refreshRealtimeSync(): Promise<void> {
 
 export function initializeRealtimeSync(): void {
     void refreshRealtimeSync();
+
+    if (typeof window !== 'undefined' && !onlineListenerAttached) {
+        onlineListenerAttached = true;
+        window.addEventListener('online', () => {
+            void requestCloudExchange();
+            void refreshRealtimeSync();
+        });
+    }
 }
