@@ -53,8 +53,20 @@ async function start(): Promise<{ router: Router; context: AppContext }> {
             };
         },
     };
-    const workspaces = new Workspaces(host, (path) => pool.open(path));
-    const context = createContext(host, workspaces, fileSettings(host));
+    let context: AppContext;
+    const onDocumentsChanged = (documentIds: string[]) => {
+        post({ type: 'documents-changed', documentIds });
+        cloudFor(context).scheduler.nudge();
+    };
+    const workspaces = new Workspaces(
+        host,
+        (path) => pool.open(path),
+        (workspace) => workspace.documents.onChange(onDocumentsChanged),
+    );
+    workspaces.onActiveChange((workspaceId) =>
+        post({ type: 'workspace-changed', workspaceId }),
+    );
+    context = createContext(host, workspaces, fileSettings(host));
     const router = createAppServer(context, {
         version: 'mobile',
         // Pages load as Inertia JSON; the WebView's index.html is the shell
@@ -62,11 +74,6 @@ async function start(): Promise<{ router: Router; context: AppContext }> {
     });
 
     workspaces.active();
-    context
-        .documents()
-        .onChange((documentIds) =>
-            post({ type: 'documents-changed', documentIds }),
-        );
     cloudFor(context).scheduler.start();
 
     return { router, context };

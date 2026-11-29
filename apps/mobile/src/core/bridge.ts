@@ -1,5 +1,6 @@
 import { Browser } from '@capacitor/browser';
 
+import { createMediaUrlCache } from './mediaUrls';
 import type {
     CoreRequest,
     CoreResponse,
@@ -18,6 +19,7 @@ import CoreWorker from './worker?worker';
 const worker = new CoreWorker();
 const pending = new Map<number, (response: CoreResponse) => void>();
 const changeListeners = new Set<(documentIds: string[]) => void>();
+const workspaceListeners = new Set<(workspaceId: string) => void>();
 let nextId = 1;
 let markReady: () => void;
 let markFailed: (error: Error) => void;
@@ -43,6 +45,11 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
         case 'documents-changed':
             changeListeners.forEach((listener) =>
                 listener(message.documentIds),
+            );
+            break;
+        case 'workspace-changed':
+            workspaceListeners.forEach((listener) =>
+                listener(message.workspaceId),
             );
             break;
         case 'response':
@@ -154,6 +161,11 @@ export function installNative(): void {
 
             return () => changeListeners.delete(callback);
         },
+        subscribeWorkspaceChange(callback: (workspaceId: string) => void) {
+            workspaceListeners.add(callback);
+
+            return () => workspaceListeners.delete(callback);
+        },
     };
 }
 
@@ -163,21 +175,27 @@ export function installNative(): void {
  * a blob URL.
  */
 export function installMediaUrls(): void {
-    const loaded = new Map<string, Promise<string>>();
     const MEDIA = /^\/api\/media\/[^/]+$/;
+    const cache = createMediaUrlCache({
+        fetchBlob: async (path) => {
+            const response = await coreFetch(
+                new Request(new URL(path, window.location.origin)),
+            );
 
-    const blobUrl = (path: string) => {
-        let url = loaded.get(path);
+            if (!response.ok) {
+                throw new Error(
+                    `Could not load media ${path} (HTTP ${response.status}).`,
+                );
+            }
 
-        if (!url) {
-            url = coreFetch(new Request(new URL(path, window.location.origin)))
-                .then((response) => response.blob())
-                .then((blob) => URL.createObjectURL(blob));
-            loaded.set(path, url);
-        }
+            return response.blob();
+        },
+        isInUse: (path) =>
+            document.querySelector(`[data-media-src="${CSS.escape(path)}"]`) !==
+            null,
+    });
 
-        return url;
-    };
+    window.addEventListener('yeidle:workspace-changed', () => cache.clear());
 
     const rewrite = (element: Element) => {
         const src = element.getAttribute('src');
@@ -185,11 +203,14 @@ export function installMediaUrls(): void {
         if (src && MEDIA.test(src)) {
             element.setAttribute('data-media-src', src);
             element.removeAttribute('src');
-            void blobUrl(src).then((url) => {
-                if (element.getAttribute('data-media-src') === src) {
-                    element.setAttribute('src', url);
-                }
-            });
+            void cache
+                .load(src)
+                .then((url) => {
+                    if (element.getAttribute('data-media-src') === src) {
+                        element.setAttribute('src', url);
+                    }
+                })
+                .catch(() => undefined);
         }
     };
 

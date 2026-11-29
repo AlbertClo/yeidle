@@ -30,4 +30,5 @@ export type WorkerMessage =
     | { type: 'ready' }
     | { type: 'failed'; message: string }
     | { type: 'open-external'; url: string }
-    | { type: 'documents-changed'; documentIds: string[] };
+    | { type: 'documents-changed'; documentIds: string[] }
+    | { type: 'workspace-changed'; workspaceId: string };

@@ -4,64 +4,123 @@ import type { Files } from '@yeidle/core/app/host';
 import type { StoragePool } from './sqlite';
 
 /**
- * The core's Files interface in the WebView: small files (workspace index,
- * settings, account, media) are rows in one SQLite table, since a worker
- * has no synchronous file system. Directories are implied by paths.
- * Workspace databases live in the storage pool itself, so operations on
- * them go to the pool.
+ * The core's Files interface in the WebView: files (workspace index,
+ * settings, account, media, schema backups) are stored as rowid-backed
+ * chunks in one SQLite table so large blobs spill into overflow pages and
+ * chunked appends/renames stay O(1). Active workspace databases live in the
+ * OPFS storage pool; moving one aside (e.g. `.sqlite.old`) exports its bytes
+ * into this table and frees the pool slot.
  */
 export function sqliteFiles(db: Database, pool: StoragePool): Files {
-    db.exec(`CREATE TABLE IF NOT EXISTS files (
-        path TEXT PRIMARY KEY,
-        data BLOB NOT NULL
-    ) WITHOUT ROWID`);
+    db.transaction(() => {
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS file_chunks (
+                id   INTEGER PRIMARY KEY,
+                path TEXT NOT NULL,
+                data BLOB NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS file_chunks_path ON file_chunks (path, id);
+        `);
+
+        if (
+            db.get(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'files'",
+            ) !== undefined
+        ) {
+            db.exec(`
+                INSERT INTO file_chunks (path, data) SELECT path, data FROM files;
+                DROP TABLE files;
+            `);
+        }
+    });
 
     const isDatabase = (path: string) =>
-        /\.sqlite(-journal|-wal|-shm)?$/.test(path) ||
-        /\.sqlite(\.\d+)?\.old$/.test(path);
+        /\.sqlite(-journal|-wal|-shm)?$/.test(path);
+
+    const hasChunks = (normalized: string) =>
+        db.get('SELECT 1 FROM file_chunks WHERE path = ? LIMIT 1', [
+            normalized,
+        ]) !== undefined;
 
     const read = (path: string): Uint8Array => {
-        const row = db.get<{ data: Uint8Array }>(
-            'SELECT data FROM files WHERE path = ?',
+        const rows = db.all<{ data: Uint8Array }>(
+            'SELECT data FROM file_chunks WHERE path = ? ORDER BY id',
             [normalize(path)],
         );
 
-        if (!row) {
+        if (rows.length === 0) {
             throw new Error(`ENOENT: no such file, open '${path}'`);
         }
 
-        return row.data;
+        if (rows.length === 1) {
+            return rows[0].data;
+        }
+
+        const total = rows.reduce((sum, row) => sum + row.data.byteLength, 0);
+        const combined = new Uint8Array(total);
+        let offset = 0;
+
+        for (const row of rows) {
+            combined.set(row.data, offset);
+            offset += row.data.byteLength;
+        }
+
+        return combined;
     };
 
-    const isFile = (path: string) =>
-        isDatabase(path)
-            ? pool.exists(normalize(path))
-            : db.get('SELECT 1 FROM files WHERE path = ?', [
-                  normalize(path),
-              ]) !== undefined;
+    const isFile = (path: string) => {
+        const normalized = normalize(path);
+
+        return isDatabase(normalized)
+            ? pool.exists(normalized)
+            : hasChunks(normalized);
+    };
 
     const isDirectory = (path: string) => {
         const prefix = `${normalize(path).replace(/\/$/, '')}/`;
 
         return (
-            db.get('SELECT 1 FROM files WHERE path >= ? AND path < ? LIMIT 1', [
-                prefix,
-                `${prefix}￿`,
-            ]) !== undefined ||
+            db.get(
+                'SELECT 1 FROM file_chunks WHERE path >= ? AND path < ? LIMIT 1',
+                [prefix, `${prefix}\ufffd`],
+            ) !== undefined ||
             pool.fileNames().some((name) => name.startsWith(prefix))
         );
     };
 
     const write = (path: string, data: Uint8Array | string) => {
-        db.run(
-            'INSERT INTO files (path, data) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET data = excluded.data',
-            [
-                normalize(path),
-                typeof data === 'string'
-                    ? new TextEncoder().encode(data)
-                    : data,
-            ],
-        );
+        const normalized = normalize(path);
+        const bytes =
+            typeof data === 'string' ? new TextEncoder().encode(data) : data;
+
+        db.transaction(() => {
+            db.run('DELETE FROM file_chunks WHERE path = ?', [normalized]);
+            db.run('INSERT INTO file_chunks (path, data) VALUES (?, ?)', [
+                normalized,
+                bytes,
+            ]);
+        });
+    };
+
+    const copyChunks = (from: string, to: string) => {
+        const source = normalize(from);
+        const target = normalize(to);
+
+        if (!hasChunks(source)) {
+            throw new Error(`ENOENT: no such file, copy '${from}'`);
+        }
+
+        if (source === target) {
+            return;
+        }
+
+        db.transaction(() => {
+            db.run('DELETE FROM file_chunks WHERE path = ?', [target]);
+            db.run(
+                'INSERT INTO file_chunks (path, data) SELECT ?, data FROM file_chunks WHERE path = ? ORDER BY id',
+                [target, source],
+            );
+        });
     };
 
     return {
@@ -72,48 +131,70 @@ export function sqliteFiles(db: Database, pool: StoragePool): Files {
         readText: (path) => new TextDecoder().decode(read(path)),
         writeFile: write,
         appendFile(path, data) {
-            const existing = isFile(path) ? read(path) : new Uint8Array();
-            const combined = new Uint8Array(existing.length + data.length);
-            combined.set(existing);
-            combined.set(data, existing.length);
-            write(path, combined);
+            db.run('INSERT INTO file_chunks (path, data) VALUES (?, ?)', [
+                normalize(path),
+                data,
+            ]);
         },
         // Directories exist as soon as something is written under them
         mkdir: () => undefined,
         rename(from, to) {
-            if (isDatabase(from)) {
-                throw new Error(
-                    'Moving a workspace database is not supported on Android yet.',
-                );
+            const source = normalize(from);
+            const target = normalize(to);
+
+            if (isDatabase(source)) {
+                if (isDatabase(target)) {
+                    throw new Error(
+                        'Renaming an active workspace database to another database path is not supported on Android.',
+                    );
+                }
+
+                if (!pool.exists(source)) {
+                    throw new Error(`ENOENT: no such file, rename '${from}'`);
+                }
+
+                write(target, pool.exportFile(source));
+                pool.unlink(source);
+
+                return;
+            }
+
+            if (!hasChunks(source)) {
+                throw new Error(`ENOENT: no such file, rename '${from}'`);
+            }
+
+            if (source === target) {
+                return;
             }
 
             db.transaction(() => {
-                write(to, read(from));
-                db.run('DELETE FROM files WHERE path = ?', [normalize(from)]);
+                db.run('DELETE FROM file_chunks WHERE path = ?', [target]);
+                db.run('UPDATE file_chunks SET path = ? WHERE path = ?', [
+                    target,
+                    source,
+                ]);
             });
         },
-        link(from, to) {
-            write(to, read(from));
-        },
-        copy(from, to) {
-            write(to, read(from));
-        },
+        link: copyChunks,
+        copy: copyChunks,
         unlink(path) {
-            if (isDatabase(path)) {
-                if (pool.exists(normalize(path))) {
-                    pool.unlink(normalize(path));
+            const normalized = normalize(path);
+
+            if (isDatabase(normalized)) {
+                if (pool.exists(normalized)) {
+                    pool.unlink(normalized);
                 }
 
                 return;
             }
 
-            db.run('DELETE FROM files WHERE path = ?', [normalize(path)]);
+            db.run('DELETE FROM file_chunks WHERE path = ?', [normalized]);
         },
         removeDirectory(path) {
             const prefix = `${normalize(path).replace(/\/$/, '')}/`;
-            db.run('DELETE FROM files WHERE path >= ? AND path < ?', [
+            db.run('DELETE FROM file_chunks WHERE path >= ? AND path < ?', [
                 prefix,
-                `${prefix}￿`,
+                `${prefix}\ufffd`,
             ]);
 
             for (const name of pool.fileNames()) {
@@ -122,7 +203,28 @@ export function sqliteFiles(db: Database, pool: StoragePool): Files {
                 }
             }
         },
-        size: (path) => read(path).length,
+        size(path) {
+            const normalized = normalize(path);
+
+            if (isDatabase(normalized)) {
+                if (!pool.exists(normalized)) {
+                    throw new Error(`ENOENT: no such file, stat '${path}'`);
+                }
+
+                return pool.exportFile(normalized).byteLength;
+            }
+
+            const row = db.get<{ parts: number; total: number }>(
+                'SELECT COUNT(*) AS parts, COALESCE(SUM(length(data)), 0) AS total FROM file_chunks WHERE path = ?',
+                [normalized],
+            );
+
+            if (!row || row.parts === 0) {
+                throw new Error(`ENOENT: no such file, stat '${path}'`);
+            }
+
+            return Number(row.total);
+        },
         list(path) {
             const prefix = `${normalize(path).replace(/\/$/, '')}/`;
             const names = new Set<string>();
@@ -130,8 +232,8 @@ export function sqliteFiles(db: Database, pool: StoragePool): Files {
             for (const candidate of [
                 ...db
                     .all<{ path: string }>(
-                        'SELECT path FROM files WHERE path >= ? AND path < ?',
-                        [prefix, `${prefix}￿`],
+                        'SELECT DISTINCT path FROM file_chunks WHERE path >= ? AND path < ?',
+                        [prefix, `${prefix}\ufffd`],
                     )
                     .map((row) => row.path),
                 ...pool.fileNames().filter((name) => name.startsWith(prefix)),

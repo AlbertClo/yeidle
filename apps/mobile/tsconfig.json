@@ -19,5 +19,6 @@
         "src/**/*.ts",
         "../electron/src/renderer/src/types/global.d.ts",
         "../electron/src/preload/*.d.ts"
-    ]
+    ],
+    "exclude": ["src/**/*.test.ts"]
 }

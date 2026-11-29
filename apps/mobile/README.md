@@ -22,8 +22,9 @@ and fonts; on phone widths the sidebar is a drawer and an editing toolbar
   storage pool (`src/core/sqlite.ts`). It keeps files in the WebView's
   origin-private file system and gives the core the synchronous database it
   expects, which only works inside a worker.
-- **Files** (workspace index, account, settings, media) are rows in a SQLite
-  table (`src/core/files.ts`), since a worker has no synchronous file system.
+- **Files** (workspace index, account, settings, media, schema backups) are
+  stored as chunks in a SQLite table (`src/core/files.ts`), since a worker
+  has no synchronous file system.
 - **`node:crypto`**, the core's only Node built-in on this path, is replaced
   with a small SHA-256 shim (`src/shims/nodeCrypto.ts`).
 - Sign-in opens the approval page with Capacitor's Browser plugin and closes
@@ -74,5 +75,3 @@ work.
 - Opening a file in another app, or its folder
 - Not tried on a phone yet: live updates and cursors over Reverb, images,
   Roam import
-- Moving a workspace database aside on a schema change (needs a rename the
-  storage pool doesn't have)

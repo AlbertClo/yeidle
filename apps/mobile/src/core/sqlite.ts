@@ -17,6 +17,7 @@ import type { Database, RunResult } from '@yeidle/core/db/database';
 export type StoragePool = {
     open(path: string): Database;
     exists(path: string): boolean;
+    exportFile(path: string): Uint8Array;
     unlink(path: string): void;
     fileNames(): string[];
 };
@@ -28,7 +29,6 @@ export async function openStoragePool(): Promise<StoragePool> {
         // Workspaces plus their journals; grows on demand below
         initialCapacity: 12,
     });
-    const util = pool as typeof pool & { unlink(name: string): boolean };
 
     const ensureCapacity = async () => {
         if (pool.getFileCount() + 4 > pool.getCapacity()) {
@@ -47,7 +47,8 @@ export async function openStoragePool(): Promise<StoragePool> {
             return wrap(new pool.OpfsSAHPoolDb(path), sqlite3);
         },
         exists: (path) => pool.getFileNames().includes(path),
-        unlink: (path) => void util.unlink(path),
+        exportFile: (path) => pool.exportFile(path),
+        unlink: (path) => void pool.unlink(path),
         fileNames: () => pool.getFileNames(),
     };
 }
