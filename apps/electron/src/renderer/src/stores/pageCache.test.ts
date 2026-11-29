@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Node } from '@/types/node';
 
 import {
+    clearPageCache,
     getCachedPage,
     invalidateCachedPage,
     invalidateInactiveCachedPages,
@@ -55,5 +56,16 @@ describe('remote page cache invalidation', () => {
 
         expect(getCachedPage('page-1')).toBeUndefined();
         expect(getCachedPage('page-2')?.title).toBe('active');
+    });
+
+    it('clears both active and inactive pages on workspace switch', () => {
+        setCachedPage('page-1', 'one', children);
+        setCachedPage('page-2', 'two', children);
+        markCachedPageActive('page-2');
+
+        clearPageCache();
+
+        expect(getCachedPage('page-1')).toBeUndefined();
+        expect(getCachedPage('page-2')).toBeUndefined();
     });
 });

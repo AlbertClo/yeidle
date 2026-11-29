@@ -75,6 +75,7 @@ import {
     setNodePinned,
     updatePinnedItemTitle,
 } from '@/stores/pins';
+import { BEFORE_WORKSPACE_SWITCH_EVENT } from '@/stores/workspaces';
 import { joinPagePresence } from '@/presence/channel';
 import type { PagePresenceHandle } from '@/presence/channel';
 import type { LocalSelection, RemoteCursor } from '@/presence/pagePresence';
@@ -769,8 +770,17 @@ function handleEditorNavigationDeparture(
     prepareEditorNavigation(editorHistoryKey, selection);
 }
 
+function handleBeforeWorkspaceSwitch() {
+    titleSyncScheduler.flush();
+    flushLocal();
+}
+
 onMounted(() => {
     window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener(
+        BEFORE_WORKSPACE_SWITCH_EVENT,
+        handleBeforeWorkspaceSwitch,
+    );
     window.addEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('keydown', handleGlobalKeydown);
@@ -782,6 +792,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', handleBeforeUnload);
+    window.removeEventListener(
+        BEFORE_WORKSPACE_SWITCH_EVENT,
+        handleBeforeWorkspaceSwitch,
+    );
     window.removeEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     document.removeEventListener('keydown', handleGlobalKeydown);

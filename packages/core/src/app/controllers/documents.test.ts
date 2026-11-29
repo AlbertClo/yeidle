@@ -123,6 +123,64 @@ describe('document routes', () => {
         expect(response.status).toBe(422);
         expect(response.json.errors).toHaveProperty('updates.0');
     });
+
+    it('rejects document updates targeting a non-active workspace', async () => {
+        const personal = ctx.workspace().id;
+        const pageId = createPage(ctx.documents(), 'Only in Personal');
+        const loaded = await call(router, 'GET', `/api/documents/${pageId}`);
+        expect(loaded.json.workspace_id).toBe(personal);
+
+        const doc = createDoc();
+        doc.importBatch([
+            ...(loaded.json.snapshot ? [fromBase64(loaded.json.snapshot)] : []),
+            ...loaded.json.updates.map(fromBase64),
+        ]);
+        const before = doc.oplogVersion();
+        applyBlocks(doc, [
+            {
+                id: uuidv7(),
+                parent_id: pageId,
+                position: '',
+                content: 'stale edit',
+                tiptap_content: {
+                    type: 'paragraph',
+                    content: [{ type: 'text', text: 'stale edit' }],
+                },
+                is_checked: null,
+            },
+        ]);
+        doc.commit();
+
+        const other = ctx.workspaces.create('Research');
+        ctx.workspaces.activate(other.id);
+
+        const pushed = await call(
+            router,
+            'POST',
+            `/api/documents/${pageId}/updates`,
+            {
+                workspace_id: personal,
+                updates: [
+                    {
+                        update_id: uuidv7(),
+                        origin: 'window-1',
+                        bytes: toBase64(
+                            doc.export({ mode: 'update', from: before }),
+                        ),
+                    },
+                ],
+            },
+        );
+        expect(pushed.status).toBe(409);
+        expect(ctx.db().get('SELECT 1 FROM pages')).toBeUndefined();
+
+        const pulled = await call(
+            router,
+            'GET',
+            `/api/documents/${pageId}/updates?since=0&workspace_id=${personal}`,
+        );
+        expect(pulled.status).toBe(409);
+    });
 });
 
 describe('workspaces', () => {

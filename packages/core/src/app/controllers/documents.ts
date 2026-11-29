@@ -1,4 +1,4 @@
-import { invalid, json } from '../../http/http';
+import { abortIf, invalid, json } from '../../http/http';
 import type { Router } from '../../http/router';
 import { isUuid } from '../../support/ids';
 import { fromBase64, toBase64 } from '../../support/base64';
@@ -6,6 +6,14 @@ import type { AppContext } from '../context';
 
 /** Loading and saving Loro documents for editor windows. */
 export function registerDocumentRoutes(router: Router, ctx: AppContext): void {
+    const requireActiveWorkspace = (workspaceId: string | null) => {
+        abortIf(
+            workspaceId !== null && workspaceId !== ctx.workspace().id,
+            409,
+            'The active workspace changed.',
+        );
+    };
+
     // Before documents/{id} so "changes" isn't captured as an id
     router.get('/api/documents/changes', ({ query }) =>
         json(
@@ -20,6 +28,7 @@ export function registerDocumentRoutes(router: Router, ctx: AppContext): void {
 
         return json({
             id: stored.id,
+            workspace_id: ctx.workspace().id,
             snapshot: stored.snapshot ? toBase64(stored.snapshot) : null,
             updates: stored.updates.map(toBase64),
             seq: stored.seq,
@@ -27,6 +36,8 @@ export function registerDocumentRoutes(router: Router, ctx: AppContext): void {
     });
 
     router.post('/api/documents/{documentId}/updates', ({ params, input }) => {
+        requireActiveWorkspace(input.optionalString('workspace_id'));
+
         const updates = input.array<Record<string, unknown>>('updates');
 
         if (updates.length === 0 || updates.length > 200) {
@@ -65,6 +76,8 @@ export function registerDocumentRoutes(router: Router, ctx: AppContext): void {
     });
 
     router.get('/api/documents/{documentId}/updates', ({ params, query }) => {
+        requireActiveWorkspace(query.optionalString('workspace_id'));
+
         const since = query.integer('since', { min: 0 });
         const store = ctx.documents().store;
 

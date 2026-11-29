@@ -1,7 +1,16 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { reloadNavigationHistory } from '@/navigation/historyNavigation';
+import { loadCollapsedNodes } from '@/stores/collapsedNodes';
 import { loadKeyBindings } from '@/stores/keyBindings';
-import { loadWorkspaceState, workspaceState } from '@/stores/workspaces';
+import { loadPins } from '@/stores/pins';
+import { loadPreferences } from '@/stores/preferences';
+import {
+    loadWorkspaceState,
+    resetWorkspaceCaches,
+    runWorkspaceChange,
+    workspaceState,
+} from '@/stores/workspaces';
 import type { Workspace } from '@/types/workspace';
 
 export type CloudAccountWorkspace = {
@@ -52,14 +61,20 @@ async function reconcileWorkspaceState(): Promise<void> {
         previousWorkspaceId !== undefined &&
         workspaceState.value?.active_workspace_id !== previousWorkspaceId
     ) {
+        resetWorkspaceCaches();
+        await Promise.all([
+            loadPreferences(true),
+            loadPins(true),
+            loadCollapsedNodes(true),
+            reloadNavigationHistory('/pages'),
+        ]).catch(() => undefined);
         router.visit('/pages', { replace: true });
     }
 }
 
 async function json<T>(response: Response): Promise<T> {
     const payload = (await response.json().catch(() => null)) as
-        | (T & { message?: string })
-        | null;
+        (T & { message?: string }) | null;
 
     if (!response.ok || payload === null) {
         throw new Error(
@@ -126,42 +141,51 @@ export async function cancelCloudSignIn(): Promise<void> {
 }
 
 export async function completeCloudSignIn(): Promise<AuthorizationResponse> {
-    const response = await fetch('/api/account/complete', {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
+    return runWorkspaceChange(async () => {
+        const response = await fetch('/api/account/complete', {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+        });
+        const payload = await json<AuthorizationResponse>(response);
+
+        if (payload.status === 'approved') {
+            cloudAccount.value = payload as CloudAccountState;
+            await Promise.all([
+                reconcileWorkspaceState(),
+                loadKeyBindings(true),
+            ]);
+        } else if (payload.status === 'expired') {
+            await loadCloudAccount(true);
+        }
+
+        return payload;
     });
-    const payload = await json<AuthorizationResponse>(response);
-
-    if (payload.status === 'approved') {
-        cloudAccount.value = payload as CloudAccountState;
-        await Promise.all([reconcileWorkspaceState(), loadKeyBindings(true)]);
-    } else if (payload.status === 'expired') {
-        await loadCloudAccount(true);
-    }
-
-    return payload;
 }
 
 export async function refreshCloudAccount(): Promise<CloudAccountState> {
-    const response = await fetch('/api/account/refresh', {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-    });
-    const state = await json<CloudAccountState>(response);
-    cloudAccount.value = state;
-    await Promise.all([reconcileWorkspaceState(), loadKeyBindings(true)]);
+    return runWorkspaceChange(async () => {
+        const response = await fetch('/api/account/refresh', {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+        });
+        const state = await json<CloudAccountState>(response);
+        cloudAccount.value = state;
+        await Promise.all([reconcileWorkspaceState(), loadKeyBindings(true)]);
 
-    return state;
+        return state;
+    });
 }
 
 export async function syncActiveCloudWorkspace(): Promise<void> {
-    const response = await fetch('/api/account/sync-active-workspace', {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-    });
+    await runWorkspaceChange(async () => {
+        const response = await fetch('/api/account/sync-active-workspace', {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+        });
 
-    await json<{ synced: boolean }>(response);
-    await reconcileWorkspaceState();
+        await json<{ synced: boolean }>(response);
+        await reconcileWorkspaceState();
+    });
 }
 
 export async function enableWorkspaceCloudSync(

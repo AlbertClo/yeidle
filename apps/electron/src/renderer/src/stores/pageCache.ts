@@ -29,6 +29,12 @@ export function markCachedPageInactive(pageId: string): void {
     activePages.delete(pageId);
 }
 
+/** Clears every cached page (on workspace switch). */
+export function clearPageCache(): void {
+    cache.clear();
+    activePages.clear();
+}
+
 /**
  * Drop cached snapshots changed by remote operations while their editor is
  * closed. An active editor applies the same operations live and owns its

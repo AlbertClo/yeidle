@@ -127,6 +127,11 @@ export async function persistPinOrder(nodeIds: string[]): Promise<void> {
     void requestCloudExchange();
 }
 
+export function resetPins(): void {
+    pinnedItems.value = [];
+    loaded = false;
+}
+
 /** Whether a change could affect this store: pins live in the user document. */
 export function pinsChanged(documentIds: string[] | null): boolean {
     return (

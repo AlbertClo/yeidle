@@ -12,6 +12,7 @@ import { uuidv7 } from 'uuidv7';
 
 export type DocumentState = {
     id: string;
+    workspace_id?: string;
     snapshot: string | null;
     updates: string[];
     seq: number;
@@ -23,24 +24,41 @@ const sessions = new Map<string, DocumentSession>();
 
 export class DocumentSession {
     readonly doc: LoroDoc;
+    readonly workspaceId: string | null;
     /** Highest local sequence imported from the app. */
     private seq = 0;
     /** What the app has of this document's changes from this window. */
     private sentVersion: VersionVector;
     private sending: Promise<boolean> | null = null;
     private resend = false;
+    private detached = false;
 
-    private constructor(readonly id: string) {
+    private constructor(
+        readonly id: string,
+        workspaceId: string | null,
+    ) {
+        this.workspaceId = workspaceId;
         this.doc = createDoc();
         this.sentVersion = this.doc.oplogVersion();
     }
 
     /** The cached session, brought up to date with a state from the app. */
     static fromState(state: DocumentState): DocumentSession {
+        const workspaceId = state.workspace_id ?? null;
         let session = sessions.get(state.id);
 
+        if (
+            session &&
+            workspaceId !== null &&
+            session.workspaceId !== null &&
+            session.workspaceId !== workspaceId
+        ) {
+            session.detach();
+            session = undefined;
+        }
+
         if (!session) {
-            session = new DocumentSession(state.id);
+            session = new DocumentSession(state.id, workspaceId);
             sessions.set(state.id, session);
         }
 
@@ -73,12 +91,22 @@ export class DocumentSession {
         return sessions.get(id) ?? null;
     }
 
+    /** Disconnects this session so stale edits can never be sent after a workspace switch. */
+    detach(): void {
+        this.detached = true;
+        this.resend = false;
+    }
+
     hasUnsentChanges(): boolean {
         return this.doc.oplogVersion().compare(this.sentVersion) !== 0;
     }
 
     /** Runs a local change; commits and sends it if anything changed. */
     change(mutate: (doc: LoroDoc) => boolean): boolean {
+        if (this.detached) {
+            return false;
+        }
+
         const changed = mutate(this.doc);
 
         if (changed) {
@@ -91,6 +119,10 @@ export class DocumentSession {
 
     /** Sends unsent local changes. Resolves false if the app couldn't take them. */
     send(): Promise<boolean> {
+        if (this.detached) {
+            return Promise.resolve(false);
+        }
+
         if (this.sending) {
             this.resend = true;
 
@@ -100,7 +132,7 @@ export class DocumentSession {
         this.sending = this.sendNow().finally(() => {
             this.sending = null;
 
-            if (this.resend) {
+            if (this.resend && !this.detached) {
                 this.resend = false;
                 void this.send();
             }
@@ -116,14 +148,30 @@ export class DocumentSession {
      * disagree in between.
      */
     async fetchUpdates(): Promise<(() => boolean) | null> {
+        if (this.detached) {
+            return null;
+        }
+
+        const query = new URLSearchParams({ since: String(this.seq) });
+
+        if (this.workspaceId !== null) {
+            query.set('workspace_id', this.workspaceId);
+        }
+
         const response = await fetch(
-            `/api/documents/${this.id}/updates?since=${this.seq}`,
+            `/api/documents/${this.id}/updates?${query}`,
             {
                 headers: { Accept: 'application/json' },
             },
         );
 
-        if (!response.ok) {
+        if (response.status === 409) {
+            this.detach();
+
+            return null;
+        }
+
+        if (!response.ok || this.detached) {
             return null;
         }
 
@@ -133,6 +181,10 @@ export class DocumentSession {
         };
 
         return () => {
+            if (this.detached) {
+                return false;
+            }
+
             const before = this.doc.oplogVersion();
             const hadUnsent = this.hasUnsentChanges();
             const foreign = data.updates.filter(
@@ -175,6 +227,10 @@ export class DocumentSession {
     }
 
     private async sendNow(): Promise<boolean> {
+        if (this.detached) {
+            return false;
+        }
+
         const target = this.doc.oplogVersion();
 
         if (target.compare(this.sentVersion) === 0) {
@@ -185,6 +241,19 @@ export class DocumentSession {
             mode: 'update',
             from: this.sentVersion,
         });
+        const payload: Record<string, unknown> = {
+            updates: [
+                {
+                    update_id: uuidv7(),
+                    origin: clientId,
+                    bytes: toBase64(bytes),
+                },
+            ],
+        };
+
+        if (this.workspaceId !== null) {
+            payload.workspace_id = this.workspaceId;
+        }
 
         try {
             const response = await fetch(`/api/documents/${this.id}/updates`, {
@@ -193,16 +262,14 @@ export class DocumentSession {
                     'Content-Type': 'application/json',
                     Accept: 'application/json',
                 },
-                body: JSON.stringify({
-                    updates: [
-                        {
-                            update_id: uuidv7(),
-                            origin: clientId,
-                            bytes: toBase64(bytes),
-                        },
-                    ],
-                }),
+                body: JSON.stringify(payload),
             });
+
+            if (response.status === 409) {
+                this.detach();
+
+                return false;
+            }
 
             if (!response.ok) {
                 return false;
@@ -217,7 +284,16 @@ export class DocumentSession {
     }
 }
 
-/** Sends every cached session's unsent changes (before unload, on blur). */
+/** Sends every cached session's unsent changes (before unload, on blur, before switch). */
 export function sendAllSessions(): Promise<boolean[]> {
     return Promise.all([...sessions.values()].map((session) => session.send()));
+}
+
+/** Detaches and discards every cached session (on workspace switch). */
+export function clearSessions(): void {
+    for (const session of sessions.values()) {
+        session.detach();
+    }
+
+    sessions.clear();
 }

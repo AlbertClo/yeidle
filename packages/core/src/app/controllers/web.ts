@@ -62,6 +62,7 @@ export function registerWebRoutes(
             backlinks: loadBacklinks(ctx.db(), page.id),
             document: {
                 id: stored.id,
+                workspace_id: ctx.workspace().id,
                 snapshot: stored.snapshot ? toBase64(stored.snapshot) : null,
                 updates: stored.updates.map(toBase64),
                 seq: stored.seq,

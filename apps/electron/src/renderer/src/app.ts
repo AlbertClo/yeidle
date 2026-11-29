@@ -27,6 +27,10 @@ import {
     prepareShortcutEvent,
     resetKeySequence,
 } from '@/stores/keyBindings';
+import {
+    isLocalWorkspaceSwitch,
+    resetWorkspaceCaches,
+} from '@/stores/workspaces';
 import { notifyDocumentsChanged } from '@/sync/documentChanges';
 import { initializeRealtimeSync } from '@/sync/realtime';
 import { keyboardPlatform } from '@/types/keyboardPlatform';
@@ -133,6 +137,16 @@ initializeMouseNavigation();
 window.Native?.subscribeDocumentChanges?.((documentIds) =>
     notifyDocumentsChanged(documentIds),
 );
+// When another window switches the active workspace, discard this window's
+// cached sessions and reload into the new workspace
+window.Native?.subscribeWorkspaceChange?.((workspaceId) => {
+    if (isLocalWorkspaceSwitch(workspaceId)) {
+        return;
+    }
+
+    resetWorkspaceCaches();
+    window.location.replace('/');
+});
 initializeTypography();
 initializeHistoryNavigation();
 

@@ -50,10 +50,7 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import {
-    flushNavigationHistory,
-    reloadNavigationHistory,
-} from '@/navigation/historyNavigation';
+import { reloadNavigationHistory } from '@/navigation/historyNavigation';
 import {
     cloudAccount,
     enableWorkspaceCloudSync,
@@ -61,10 +58,15 @@ import {
     signOutCloudAccount,
     syncActiveCloudWorkspace,
 } from '@/stores/cloudAccount';
+import { loadCollapsedNodes } from '@/stores/collapsedNodes';
 import { loadKeyBindings } from '@/stores/keyBindings';
+import { loadPins } from '@/stores/pins';
 import { loadPreferences } from '@/stores/preferences';
 import {
+    flushBeforeWorkspaceSwitch,
     loadWorkspaceState,
+    resetWorkspaceCaches,
+    runWorkspaceChange,
     workspaceState as state,
 } from '@/stores/workspaces';
 import { requestCloudExchange } from '@/sync/cloud';
@@ -174,50 +176,58 @@ async function activate(workspace: Workspace): Promise<void> {
     error.value = null;
 
     try {
-        await flushNavigationHistory();
+        await flushBeforeWorkspaceSwitch();
 
-        const response = await fetch(
-            `/api/workspaces/${workspace.id}/activate`,
-            {
-                method: 'POST',
-                headers: { Accept: 'application/json' },
-            },
-        );
+        await runWorkspaceChange(async () => {
+            const response = await fetch(
+                `/api/workspaces/${workspace.id}/activate`,
+                {
+                    method: 'POST',
+                    headers: { Accept: 'application/json' },
+                },
+            );
 
-        if (!response.ok) {
-            const payload = (await response.json().catch(() => null)) as {
-                message?: string;
-            } | null;
+            if (!response.ok) {
+                const payload = (await response.json().catch(() => null)) as {
+                    message?: string;
+                } | null;
 
-            throw new Error(payload?.message ?? 'Could not switch workspaces.');
-        }
-
-        state.value = state.value
-            ? { ...state.value, active_workspace_id: workspace.id }
-            : state.value;
-
-        if (
-            workspace.cloud_status !== 'local' &&
-            workspace.cloud_status !== 'ready'
-        ) {
-            if (state.value) {
-                const localWorkspace = state.value.workspaces.find(
-                    (item) => item.id === workspace.id,
+                throw new Error(
+                    payload?.message ?? 'Could not switch workspaces.',
                 );
-
-                if (localWorkspace) {
-                    localWorkspace.cloud_status = 'syncing';
-                }
             }
 
-            await syncActiveCloudWorkspace();
-        }
+            state.value = state.value
+                ? { ...state.value, active_workspace_id: workspace.id }
+                : state.value;
+            resetWorkspaceCaches();
 
-        await Promise.all([loadPreferences(true), loadKeyBindings(true)]).catch(
-            () => undefined,
-        );
-        await reloadNavigationHistory('/pages').catch(() => undefined);
-        visitPages();
+            if (
+                workspace.cloud_status !== 'local' &&
+                workspace.cloud_status !== 'ready'
+            ) {
+                if (state.value) {
+                    const localWorkspace = state.value.workspaces.find(
+                        (item) => item.id === workspace.id,
+                    );
+
+                    if (localWorkspace) {
+                        localWorkspace.cloud_status = 'syncing';
+                    }
+                }
+
+                await syncActiveCloudWorkspace();
+            }
+
+            await Promise.all([
+                loadPreferences(true),
+                loadKeyBindings(true),
+                loadPins(true),
+                loadCollapsedNodes(true),
+            ]).catch(() => undefined);
+            await reloadNavigationHistory('/pages').catch(() => undefined);
+            visitPages();
+        });
     } catch (reason) {
         error.value =
             reason instanceof Error
@@ -393,38 +403,54 @@ async function deleteWorkspace(workspace: Workspace): Promise<void> {
     const wasActive = workspace.id === state.value?.active_workspace_id;
 
     try {
-        const response = await fetch(`/api/workspaces/${workspace.id}`, {
-            method: 'DELETE',
-            headers: { Accept: 'application/json' },
-        });
-        const payload = (await response.json().catch(() => null)) as
-            | (WorkspaceState & { message?: string })
-            | null;
+        const executeDelete = async () => {
+            const response = await fetch(`/api/workspaces/${workspace.id}`, {
+                method: 'DELETE',
+                headers: { Accept: 'application/json' },
+            });
+            const payload = (await response.json().catch(() => null)) as
+                | (WorkspaceState & { message?: string })
+                | null;
 
-        if (
-            !response.ok ||
-            !payload?.active_workspace_id ||
-            !Array.isArray(payload.workspaces)
-        ) {
-            throw new Error(
-                payload?.message ?? 'Could not delete the workspace.',
-            );
-        }
+            if (
+                !response.ok ||
+                !payload?.active_workspace_id ||
+                !Array.isArray(payload.workspaces)
+            ) {
+                throw new Error(
+                    payload?.message ?? 'Could not delete the workspace.',
+                );
+            }
 
-        state.value = payload;
-        await loadCloudAccount(true).catch(() => undefined);
-        deleteConfirmationOpen.value = false;
-        manageDialogOpen.value = false;
-        deleteWorkspaceId.value = null;
-        managedWorkspaceId.value = null;
+            state.value = payload;
+
+            if (wasActive) {
+                resetWorkspaceCaches();
+            }
+
+            await loadCloudAccount(true).catch(() => undefined);
+            deleteConfirmationOpen.value = false;
+            manageDialogOpen.value = false;
+            deleteWorkspaceId.value = null;
+            managedWorkspaceId.value = null;
+
+            if (wasActive) {
+                await Promise.all([
+                    loadPreferences(true),
+                    loadKeyBindings(true),
+                    loadPins(true),
+                    loadCollapsedNodes(true),
+                ]).catch(() => undefined);
+                await reloadNavigationHistory('/pages').catch(() => undefined);
+                loading.value = true;
+                visitPages();
+            }
+        };
 
         if (wasActive) {
-            await Promise.all([
-                loadPreferences(true),
-                loadKeyBindings(true),
-            ]).catch(() => undefined);
-            loading.value = true;
-            visitPages();
+            await runWorkspaceChange(executeDelete);
+        } else {
+            await executeDelete();
         }
 
         toast.success(`${workspace.name} was deleted.`);

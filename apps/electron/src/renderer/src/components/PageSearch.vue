@@ -11,6 +11,7 @@ import {
     CommandList,
 } from '@/components/ui/command';
 import { bindingLabel, eventMatchesCommand } from '@/stores/keyBindings';
+import { WORKSPACE_CHANGED_EVENT } from '@/stores/workspaces';
 import type { Page, SearchResult } from '@/types/node';
 import { OPEN_PAGE_SEARCH_EVENT } from '@/ui/pageSearch';
 
@@ -219,8 +220,18 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     }
 }
 
+function handleWorkspaceChanged() {
+    initialData = null;
+    initialDataRequest = null;
+    searchAbortController?.abort();
+    results.value = [];
+    recentPages.value = [];
+    lastSearch = null;
+}
+
 onMounted(() => {
     window.addEventListener(OPEN_PAGE_SEARCH_EVENT, openSearch);
+    window.addEventListener(WORKSPACE_CHANGED_EVENT, handleWorkspaceChanged);
     document.addEventListener('keydown', handleGlobalKeydown);
     void preloadInitialData().catch(() => undefined);
 });
@@ -229,6 +240,7 @@ onBeforeUnmount(() => {
     openRequestId += 1;
     searchAbortController?.abort();
     window.removeEventListener(OPEN_PAGE_SEARCH_EVENT, openSearch);
+    window.removeEventListener(WORKSPACE_CHANGED_EVENT, handleWorkspaceChanged);
     document.removeEventListener('keydown', handleGlobalKeydown);
 });
 </script>

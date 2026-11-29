@@ -121,6 +121,11 @@ function broadcastDocumentChanges(documentIds: string[]): void {
 const workspaces = new Workspaces(host, openNodeDatabase, (workspace) =>
     workspace.documents.onChange(broadcastDocumentChanges),
 );
+workspaces.onActiveChange((workspaceId) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send('yeidle:workspace-changed', workspaceId);
+    }
+});
 const context = createContext(host, workspaces, fileSettings(host));
 let htmlTemplate: string | null = null;
 

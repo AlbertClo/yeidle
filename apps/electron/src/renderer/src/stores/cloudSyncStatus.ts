@@ -21,6 +21,11 @@ export const cloudSyncStatusUnavailable = ref(false);
 
 let statusRequest: Promise<void> | null = null;
 
+export function resetCloudSyncStatus(): void {
+    cloudSyncStatus.value = null;
+    cloudSyncStatusUnavailable.value = false;
+}
+
 export function loadCloudSyncStatus(): Promise<void> {
     if (statusRequest !== null) {
         return statusRequest;

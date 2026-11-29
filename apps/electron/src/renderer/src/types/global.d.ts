@@ -25,6 +25,9 @@ declare global {
             subscribeDocumentChanges?: (
                 callback: (documentIds: string[]) => void,
             ) => () => void;
+            subscribeWorkspaceChange?: (
+                callback: (workspaceId: string) => void,
+            ) => () => void;
         };
     }
 }

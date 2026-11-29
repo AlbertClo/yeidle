@@ -55,6 +55,7 @@ export class WorkspaceError extends Error {}
 export class Workspaces {
     private open: Workspace | null = null;
     private indexPath: string;
+    private activeChangeListeners = new Set<(workspaceId: string) => void>();
 
     constructor(
         private host: Host,
@@ -63,6 +64,13 @@ export class Workspaces {
         private onOpen: (workspace: Workspace) => void = () => {},
     ) {
         this.indexPath = host.files.join(host.dataDirectory, 'workspaces.json');
+    }
+
+    /** Called whenever the active workspace id changes (switch, delete, catalog sync). */
+    onActiveChange(listener: (workspaceId: string) => void): () => void {
+        this.activeChangeListeners.add(listener);
+
+        return () => this.activeChangeListeners.delete(listener);
     }
 
     state(): WorkspaceState {
@@ -158,9 +166,18 @@ export class Workspaces {
 
     activate(id: string): WorkspaceRecord {
         const state = this.read();
+        const previousId = state.active_workspace_id;
         const record = this.find(id);
         state.active_workspace_id = id;
         this.write(state);
+
+        if (this.open && this.open.id !== id) {
+            this.close();
+        }
+
+        if (previousId !== id) {
+            this.notifyActiveChange(id);
+        }
 
         return record;
     }
@@ -192,6 +209,7 @@ export class Workspaces {
         }
 
         const state = this.read();
+        const previousId = state.active_workspace_id;
         const accessible = new Set(cloudWorkspaces.map((cloud) => cloud.id));
         state.workspaces = state.workspaces.filter(
             (workspace) =>
@@ -232,6 +250,14 @@ export class Workspaces {
 
         this.write(state);
 
+        if (state.active_workspace_id !== previousId) {
+            if (this.open && this.open.id !== state.active_workspace_id) {
+                this.close();
+            }
+
+            this.notifyActiveChange(state.active_workspace_id);
+        }
+
         return this.state();
     }
 
@@ -256,6 +282,7 @@ export class Workspaces {
 
     delete(id: string): WorkspaceState {
         const state = this.read();
+        const previousId = state.active_workspace_id;
         const record = this.find(id);
         state.workspaces = state.workspaces.filter(
             (workspace) => workspace.id !== id,
@@ -283,6 +310,10 @@ export class Workspaces {
         }
 
         files.removeDirectory(files.dirname(this.storagePath(record)));
+
+        if (state.active_workspace_id !== previousId) {
+            this.notifyActiveChange(state.active_workspace_id);
+        }
 
         return this.state();
     }
@@ -344,6 +375,12 @@ export class Workspaces {
     close(): void {
         this.open?.db.close();
         this.open = null;
+    }
+
+    private notifyActiveChange(workspaceId: string): void {
+        for (const listener of this.activeChangeListeners) {
+            listener(workspaceId);
+        }
     }
 
     private openWorkspace(record: WorkspaceRecord): Workspace {

@@ -61,6 +61,11 @@ const Native = {
 
         return () => unsubscribe(id);
     },
+    subscribeWorkspaceChange: (callback: (workspaceId: string) => void) => {
+        const id = subscribe('yeidle:workspace-changed', callback);
+
+        return () => unsubscribe(id);
+    },
 };
 
 contextBridge.exposeInMainWorld('Native', Native);

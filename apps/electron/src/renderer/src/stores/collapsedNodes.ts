@@ -126,6 +126,12 @@ async function persistCollapseState(
     }
 }
 
+export function resetCollapsedNodes(): void {
+    collapsedNodeIds.value = new Set();
+    loaded = false;
+    mutationVersion++;
+}
+
 /** Whether a change could affect this store: collapsed blocks live in the user document. */
 export function collapsedNodesChanged(documentIds: string[] | null): boolean {
     return userDocumentChanged(documentIds);
