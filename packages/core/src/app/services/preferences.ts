@@ -9,7 +9,7 @@ import { preferencesMap, UserDocument } from './userDocument';
 
 export const DEFAULT_THEME = 'system';
 export const DEFAULT_FONT_FAMILY = 'instrument-sans';
-export const DEFAULT_FONT_SIZE = 16;
+export const DEFAULT_FONT_SIZE = 18;
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 22;
 

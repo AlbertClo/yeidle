@@ -22,6 +22,8 @@ import {
     fontFamilyPreference,
     fontSizePreference,
     saveTypographyPreference,
+    setTypographyDeviceOnly,
+    typographyDeviceOnly,
 } from '@/stores/preferences';
 import {
     FONT_OPTIONS,
@@ -216,6 +218,25 @@ function adjustSize(amount: number): void {
     void save(draftFontFamily.value, fontSize);
 }
 
+async function toggleDeviceOnly(event: Event): Promise<void> {
+    if (saving.value) {
+        return;
+    }
+
+    const checked = (event.target as HTMLInputElement).checked;
+    saving.value = true;
+
+    try {
+        await setTypographyDeviceOnly(checked);
+        draftFontFamily.value = fontFamilyPreference.value;
+        draftFontSize.value = fontSizePreference.value;
+    } catch {
+        toast.error('Could not update the font sync setting.');
+    } finally {
+        saving.value = false;
+    }
+}
+
 function handleDialogKeydown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
@@ -249,7 +270,7 @@ onBeforeUnmount(() => {
 <template>
     <Dialog v-model:open="isOpen">
         <DialogContent
-            class="sm:max-w-4xl"
+            class="sm:max-h-[85svh] sm:max-w-4xl"
             @open-auto-focus="handleOpenAutoFocus"
             @keydown="handleDialogKeydown"
         >
@@ -257,12 +278,25 @@ onBeforeUnmount(() => {
                 class="grid gap-6 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]"
             >
                 <div>
-                    <DialogHeader class="mb-5">
+                    <DialogHeader class="mb-4">
                         <DialogTitle>Choose a font</DialogTitle>
                         <DialogDescription>
                             Select the typeface and text size used by Yeidle.
                         </DialogDescription>
                     </DialogHeader>
+
+                    <label
+                        class="mb-4 flex cursor-pointer items-center gap-2.5 text-sm text-muted-foreground select-none"
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="typographyDeviceOnly"
+                            :disabled="saving"
+                            class="size-4 cursor-pointer rounded border-border accent-primary"
+                            @change="toggleDeviceOnly"
+                        />
+                        <span>Set only on this device</span>
+                    </label>
 
                     <div class="grid grid-cols-2 gap-3">
                         <button

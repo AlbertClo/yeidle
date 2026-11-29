@@ -24,7 +24,7 @@ export const FONT_OPTIONS = [
 export type FontFamily = (typeof FONT_OPTIONS)[number]['value'];
 
 export const DEFAULT_FONT_FAMILY: FontFamily = 'instrument-sans';
-export const DEFAULT_FONT_SIZE = 16;
+export const DEFAULT_FONT_SIZE = 18;
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 22;
 

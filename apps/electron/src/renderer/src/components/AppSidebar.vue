@@ -37,7 +37,11 @@ import {
     keyboardShortcutsAvailable,
     loadKeyBindings,
 } from '@/stores/keyBindings';
-import { loadPins, pinnedItems } from '@/stores/pins';
+import { loadPins, pinnedItems, pinsChanged } from '@/stores/pins';
+import {
+    changedDocuments,
+    DOCUMENTS_CHANGED_EVENT,
+} from '@/sync/documentChanges';
 import type { NavItem } from '@/types';
 import { PINNED_ITEM_COMMANDS } from '@/types/keyBindings';
 import { openCommandPalette } from '@/ui/commandPalette';
@@ -113,14 +117,22 @@ function handleNavigationShortcut(event: KeyboardEvent): void {
     router.visit(`/pages/${pinnedItem.id}`);
 }
 
+function handleDocumentsChanged(event: Event): void {
+    if (pinsChanged(changedDocuments(event))) {
+        void loadPins(true);
+    }
+}
+
 onMounted(() => {
     void loadKeyBindings().catch(() => undefined);
     void loadPins().catch(() => undefined);
     document.addEventListener('keydown', handleNavigationShortcut);
+    window.addEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', handleNavigationShortcut);
+    window.removeEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
 });
 </script>
 

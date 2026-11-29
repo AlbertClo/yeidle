@@ -15,6 +15,8 @@ import {
     hasSavedThemePreference,
     preferencesChanged,
     saveThemePreference,
+    setThemeDeviceOnly,
+    themeDeviceOnly,
     themePreference,
 } from '@/stores/preferences';
 import {
@@ -165,6 +167,23 @@ async function selectTheme(theme: Theme): Promise<void> {
     }
 }
 
+async function toggleDeviceOnly(event: Event): Promise<void> {
+    if (saving.value) {
+        return;
+    }
+
+    const checked = (event.target as HTMLInputElement).checked;
+    saving.value = true;
+
+    try {
+        await setThemeDeviceOnly(checked);
+    } catch {
+        toast.error('Could not update the theme sync setting.');
+    } finally {
+        saving.value = false;
+    }
+}
+
 function handleDocumentsChanged(event: Event): void {
     if (preferencesChanged(changedDocuments(event))) {
         void loadPreferences(true);
@@ -192,7 +211,7 @@ onBeforeUnmount(() => {
 <template>
     <Dialog v-model:open="isOpen">
         <DialogContent
-            class="max-h-[85svh] overflow-y-auto sm:max-w-5xl"
+            class="sm:max-h-[85svh] sm:max-w-5xl"
             @open-auto-focus="handleOpenAutoFocus"
         >
             <div
@@ -205,6 +224,19 @@ onBeforeUnmount(() => {
                             Select how Yeidle looks in this workspace.
                         </DialogDescription>
                     </DialogHeader>
+
+                    <label
+                        class="mb-4 flex cursor-pointer items-center gap-2.5 text-sm text-muted-foreground select-none"
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="themeDeviceOnly"
+                            :disabled="saving"
+                            class="size-4 cursor-pointer rounded border-border accent-primary"
+                            @change="toggleDeviceOnly"
+                        />
+                        <span>Set only on this device</span>
+                    </label>
 
                     <div class="grid grid-cols-3 gap-3">
                         <button
