@@ -272,7 +272,10 @@ onBeforeUnmount(() => {
                 </Button>
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent align="end" class="w-80">
+            <DropdownMenuContent
+                align="end"
+                class="w-80 max-w-[calc(100vw-2rem)]"
+            >
                 <DropdownMenuLabel class="flex items-start gap-3 py-2">
                     <component
                         :is="appearance.icon"

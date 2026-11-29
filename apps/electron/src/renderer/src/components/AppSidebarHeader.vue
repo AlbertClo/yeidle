@@ -35,7 +35,10 @@ const workspaceSectionStyle = computed(() => ({
 
 <template>
     <header
-        class="window-drag-region fixed inset-x-0 top-0 z-50 flex h-12 items-center border-b border-sidebar-border/70 bg-sidebar"
+        :class="[
+            'window-drag-region fixed inset-x-0 top-0 z-50 flex h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] items-center border-b border-sidebar-border/70 pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))]',
+            isMobile ? 'bg-background' : 'bg-sidebar',
+        ]"
     >
         <div
             v-if="!isMobile"
@@ -48,7 +51,10 @@ const workspaceSectionStyle = computed(() => ({
         </div>
 
         <div
-            class="flex h-full min-w-0 flex-1 items-center gap-2 bg-background pl-4"
+            :class="[
+                'flex h-full min-w-0 flex-1 items-center gap-2 bg-background pl-4',
+                isMobile ? 'pr-3' : '',
+            ]"
         >
             <div class="window-no-drag flex min-w-0 items-center gap-2">
                 <SidebarTrigger class="-ml-1" />

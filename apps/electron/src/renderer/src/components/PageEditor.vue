@@ -820,7 +820,10 @@ function restoreSelectionBookmark(
             : TextSelection.near(resolved, 1);
 
     targetEditor.view.dispatch(targetEditor.state.tr.setSelection(selection));
-    targetEditor.view.focus();
+
+    if (keyboardShortcutsAvailable) {
+        targetEditor.view.focus();
+    }
 
     return true;
 }
@@ -2545,7 +2548,10 @@ function showLinkPopover(view: EditorView) {
     linkPopover.value = {
         visible: true,
         top: coords.bottom - editorEl.top + 4,
-        left: coords.left - editorEl.left,
+        left: Math.max(
+            0,
+            Math.min(coords.left - editorEl.left, editorEl.width - 180),
+        ),
         type: node.type.name as 'mention' | 'webLink',
         pageId: node.attrs.id ?? '',
         label: node.attrs.label ?? '',
@@ -2559,6 +2565,12 @@ function showLinkPopover(view: EditorView) {
 }
 
 function hideLinkPopover() {
+    if (Date.now() < ignorePopoverBlurUntil) {
+        popoverRef.value?.focus();
+
+        return;
+    }
+
     linkPopover.value.visible = false;
     linkPopoverBookmark = null;
 }
@@ -3323,6 +3335,12 @@ function handleCollapseMouseDown(view: EditorView, event: MouseEvent): boolean {
 }
 
 function handleEditorMouseDown(view: EditorView, event: MouseEvent): boolean {
+    if ((event.target as HTMLElement | null)?.closest('video')) {
+        // Let the browser's native <video controls> handle play/pause/scrub taps
+        // instead of ProseMirror capturing mousedown for atom NodeSelection.
+        return true;
+    }
+
     return (
         handleCheckboxMouseDown(view, event) ||
         handleCollapseMouseDown(view, event)
@@ -3406,6 +3424,22 @@ function handleNodeCommand(event: Event): void {
             cycleChecklistState(current.view);
             current.commands.focus();
             break;
+        case 'insert-wikilink':
+            current.chain().focus().insertContent('[[').run();
+            break;
+        case 'insert-slash': {
+            const { $from } = current.state.selection;
+            const prevChar =
+                $from.parentOffset > 0
+                    ? $from.parent.textBetween(
+                          $from.parentOffset - 1,
+                          $from.parentOffset,
+                      )
+                    : '';
+            const prefix = prevChar && !/\s/.test(prevChar) ? ' ' : '';
+            current.chain().focus().insertContent(`${prefix}/`).run();
+            break;
+        }
         case 'undo':
             current.chain().focus().undo().run();
             break;
@@ -4575,10 +4609,13 @@ const editor = useEditor({
                 : false;
         let focusedRequestedBoundary = false;
 
+        const shouldAutoFocus =
+            props.autoFocus !== false && keyboardShortcutsAvailable;
+
         if (
             !focusedRequestedBlock &&
             !restoredInitialSelection &&
-            props.autoFocus !== false &&
+            shouldAutoFocus &&
             props.initialFocusBoundary
         ) {
             focusBoundaryInEditor(editor, props.initialFocusBoundary);
@@ -4589,7 +4626,7 @@ const editor = useEditor({
             !focusedRequestedBlock &&
             !restoredInitialSelection &&
             !focusedRequestedBoundary &&
-            props.autoFocus !== false
+            shouldAutoFocus
         ) {
             editor.commands.focus('start');
         }
@@ -4651,6 +4688,190 @@ watch(collapsedNodeIds, () => {
     }
 });
 
+function activateLinkElement(linkEl: HTMLElement): boolean {
+    const pageId = linkEl.getAttribute('data-page-id');
+
+    if (pageId) {
+        const activeEditor = editor.value;
+
+        if (activeEditor) {
+            const selection = selectionBookmark(activeEditor, false);
+
+            if (selection) {
+                emit('selectionChange', selection);
+                emit('navigationDeparture', selection);
+            }
+        }
+
+        router.visit(`/pages/${pageId}`);
+
+        return true;
+    }
+
+    if (linkEl.hasAttribute('data-web-link')) {
+        const href = linkEl.getAttribute('href');
+
+        if (href) {
+            openExternal(href);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function openLinkPopoverForElement(linkEl: HTMLElement): boolean {
+    const view = editor.value?.view;
+
+    if (!view) {
+        return false;
+    }
+
+    try {
+        const rawPos = view.posAtDOM(linkEl, 0);
+        const $pos = view.state.doc.resolve(rawPos);
+        const nodePos =
+            $pos.nodeAfter &&
+            ['mention', 'webLink'].includes($pos.nodeAfter.type.name)
+                ? rawPos
+                : $pos.nodeBefore &&
+                    ['mention', 'webLink'].includes($pos.nodeBefore.type.name)
+                  ? rawPos - $pos.nodeBefore.nodeSize
+                  : null;
+
+        if (nodePos === null) {
+            return false;
+        }
+
+        window.getSelection()?.removeAllRanges();
+        view.dispatch(
+            view.state.tr.setSelection(
+                NodeSelection.create(view.state.doc, nodePos),
+            ),
+        );
+        ignorePopoverBlurUntil = Date.now() + 600;
+        showLinkPopover(view);
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+const LINK_LONG_PRESS_MS = 400;
+const LINK_TAP_MOVE_THRESHOLD_PX = 10;
+let ignorePopoverBlurUntil = 0;
+let activeLinkTouch: {
+    el: HTMLElement;
+    startX: number;
+    startY: number;
+    longPressed: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+} | null = null;
+let suppressLinkContextMenuUntil = 0;
+
+function clearActiveLinkTouch(): void {
+    if (
+        activeLinkTouch?.timer !== null &&
+        activeLinkTouch?.timer !== undefined
+    ) {
+        clearTimeout(activeLinkTouch.timer);
+    }
+
+    activeLinkTouch = null;
+}
+
+function handleEditorTouchStart(e: TouchEvent) {
+    clearActiveLinkTouch();
+
+    if (e.touches.length !== 1) {
+        return;
+    }
+
+    const target = e.target as HTMLElement | null;
+    const linkEl = target?.closest(
+        '[data-page-id], [data-web-link]',
+    ) as HTMLElement | null;
+
+    if (!linkEl) {
+        return;
+    }
+
+    const touch = e.touches[0];
+    const state: NonNullable<typeof activeLinkTouch> = {
+        el: linkEl,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        longPressed: false,
+        timer: setTimeout(() => {
+            if (activeLinkTouch !== state) {
+                return;
+            }
+
+            state.timer = null;
+
+            if (openLinkPopoverForElement(state.el)) {
+                state.longPressed = true;
+                suppressLinkContextMenuUntil = Date.now() + 1000;
+            }
+        }, LINK_LONG_PRESS_MS),
+    };
+    activeLinkTouch = state;
+}
+
+function handleEditorTouchMove(e: TouchEvent) {
+    if (!activeLinkTouch || e.touches.length !== 1) {
+        clearActiveLinkTouch();
+
+        return;
+    }
+
+    const touch = e.touches[0];
+    const dx = touch.clientX - activeLinkTouch.startX;
+    const dy = touch.clientY - activeLinkTouch.startY;
+
+    if (Math.hypot(dx, dy) > LINK_TAP_MOVE_THRESHOLD_PX) {
+        clearActiveLinkTouch();
+    }
+}
+
+function handleEditorTouchEnd(e: TouchEvent) {
+    if (!activeLinkTouch) {
+        return;
+    }
+
+    const state = activeLinkTouch;
+    clearActiveLinkTouch();
+
+    if (state.longPressed) {
+        e.preventDefault();
+        ignorePopoverBlurUntil = Date.now() + 200;
+        nextTick(() => {
+            popoverRef.value?.focus();
+        });
+
+        return;
+    }
+
+    if (activateLinkElement(state.el)) {
+        e.preventDefault();
+    }
+}
+
+function handleEditorTouchCancel() {
+    clearActiveLinkTouch();
+}
+
+function handleEditorContextMenu(e: MouseEvent) {
+    if (
+        activeLinkTouch?.longPressed ||
+        Date.now() < suppressLinkContextMenuUntil
+    ) {
+        e.preventDefault();
+    }
+}
+
 function handleEditorClick(e: MouseEvent) {
     const target = e.target as HTMLElement;
 
@@ -4683,39 +4904,12 @@ function handleEditorClick(e: MouseEvent) {
         return;
     }
 
-    const pageLink = target.closest('[data-page-id]') as HTMLElement;
+    const linkEl = target.closest(
+        '[data-page-id], [data-web-link]',
+    ) as HTMLElement | null;
 
-    if (pageLink) {
-        const pageId = pageLink.getAttribute('data-page-id');
-
-        if (pageId) {
-            e.preventDefault();
-            const activeEditor = editor.value;
-
-            if (activeEditor) {
-                const selection = selectionBookmark(activeEditor, false);
-
-                if (selection) {
-                    emit('selectionChange', selection);
-                    emit('navigationDeparture', selection);
-                }
-            }
-
-            router.visit(`/pages/${pageId}`);
-        }
-
-        return;
-    }
-
-    const webLink = target.closest('[data-web-link]') as HTMLElement;
-
-    if (webLink) {
-        const href = webLink.getAttribute('href');
-
-        if (href) {
-            e.preventDefault();
-            openExternal(href);
-        }
+    if (linkEl && activateLinkElement(linkEl)) {
+        e.preventDefault();
     }
 }
 
@@ -4805,12 +4999,21 @@ onBeforeUnmount(() => {
         cancelAnimationFrame(progressiveHydrationPaintFrame);
     }
 
+    clearActiveLinkTouch();
     editor.value?.destroy();
 });
 </script>
 
 <template>
-    <div class="relative" @click="handleEditorClick">
+    <div
+        class="relative"
+        @click="handleEditorClick"
+        @touchstart="handleEditorTouchStart"
+        @touchmove="handleEditorTouchMove"
+        @touchend="handleEditorTouchEnd"
+        @touchcancel="handleEditorTouchCancel"
+        @contextmenu="handleEditorContextMenu"
+    >
         <EditorContent v-if="editor" :editor="editor" />
 
         <div
@@ -5337,6 +5540,15 @@ onBeforeUnmount(() => {
     cursor: pointer;
     border-radius: 3px;
     padding: 1px 2px;
+}
+
+@media (hover: none) and (pointer: coarse) {
+    [data-page-id],
+    [data-web-link] {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
 }
 
 .wiki-link-bracket {

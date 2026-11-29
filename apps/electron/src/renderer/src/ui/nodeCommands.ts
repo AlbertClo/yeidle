@@ -11,6 +11,8 @@ export type NodeCommand =
     | 'indent'
     | 'outdent'
     | 'toggle-checkbox'
+    | 'insert-wikilink'
+    | 'insert-slash'
     | 'undo'
     | 'redo';
 

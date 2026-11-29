@@ -852,7 +852,7 @@ onBeforeUnmount(() => {
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
-            <div class="mx-auto w-full max-w-2xl p-6">
+            <div class="mx-auto w-full max-w-2xl p-6 pb-20 md:pb-6">
                 <div class="mb-6">
                     <div
                         v-if="isDailyNote && page.daily_date"

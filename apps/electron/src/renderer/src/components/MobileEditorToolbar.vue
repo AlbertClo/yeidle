@@ -5,9 +5,7 @@ import {
     ArrowUp,
     IndentDecrease,
     IndentIncrease,
-    Redo2,
     SquareCheck,
-    Undo2,
 } from 'lucide-vue-next';
 import type { LucideIcon } from 'lucide-vue-next';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
@@ -22,14 +20,19 @@ import type { NodeCommand } from '@/ui/nodeCommands';
 const isPhone = useMediaQuery('(max-width: 768px)');
 const editing = ref(false);
 
-const actions: { command: NodeCommand; label: string; icon: LucideIcon }[] = [
+const actions: {
+    command: NodeCommand;
+    label: string;
+    icon?: LucideIcon;
+    text?: string;
+}[] = [
     { command: 'outdent', label: 'Outdent', icon: IndentDecrease },
     { command: 'indent', label: 'Indent', icon: IndentIncrease },
     { command: 'move-node-up', label: 'Move up', icon: ArrowUp },
     { command: 'move-node-down', label: 'Move down', icon: ArrowDown },
     { command: 'toggle-checkbox', label: 'Checkbox', icon: SquareCheck },
-    { command: 'undo', label: 'Undo', icon: Undo2 },
-    { command: 'redo', label: 'Redo', icon: Redo2 },
+    { command: 'insert-wikilink', label: 'Insert page link', text: '[[' },
+    { command: 'insert-slash', label: 'Slash command', text: '/' },
 ];
 
 const inEditor = (target: EventTarget | null) =>
@@ -58,7 +61,7 @@ onBeforeUnmount(() => {
 <template>
     <div
         v-if="isPhone && editing"
-        class="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)]"
+        class="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-sidebar-border bg-sidebar pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]"
         role="toolbar"
         aria-label="Editing"
     >
@@ -72,7 +75,10 @@ onBeforeUnmount(() => {
             @pointerdown.prevent
             @click="runNodeCommand(action.command)"
         >
-            <component :is="action.icon" class="size-5" />
+            <component :is="action.icon" v-if="action.icon" class="size-5" />
+            <span v-else class="font-mono text-base font-semibold">{{
+                action.text
+            }}</span>
         </button>
     </div>
 </template>

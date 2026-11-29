@@ -16,13 +16,17 @@ const props = defineProps<{
 
 const selectedIndex = ref(0);
 
-watch(() => props.items, () => {
-    selectedIndex.value = 0;
-});
+watch(
+    () => props.items,
+    () => {
+        selectedIndex.value = 0;
+    },
+);
 
 function onKeyDown(event: KeyboardEvent): boolean {
     if (event.key === 'ArrowUp') {
-        selectedIndex.value = (selectedIndex.value - 1 + props.items.length) % props.items.length;
+        selectedIndex.value =
+            (selectedIndex.value - 1 + props.items.length) % props.items.length;
         return true;
     }
     if (event.key === 'ArrowDown') {
@@ -43,16 +47,24 @@ defineExpose({ onKeyDown });
 </script>
 
 <template>
+    <!--
+        v-show, not v-if: tippy mounts component.element on the first render,
+        before suggestion items are populated
+    -->
     <div
-        v-if="items.length > 0"
-        class="bg-popover border-border z-50 overflow-hidden rounded-md border shadow-md"
+        v-show="items.length > 0"
+        class="z-50 overflow-hidden rounded-md border border-border bg-popover shadow-md"
     >
         <div class="max-h-[200px] overflow-y-auto p-1">
             <button
                 v-for="(item, index) in items"
                 :key="item.id"
                 class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
-                :class="index === selectedIndex ? 'bg-accent text-accent-foreground' : ''"
+                :class="
+                    index === selectedIndex
+                        ? 'bg-accent text-accent-foreground'
+                        : ''
+                "
                 @click="command(item)"
                 @mouseenter="selectedIndex = index"
             >

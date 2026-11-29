@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import { PluginKey } from '@tiptap/pm/state';
 import { type SuggestionOptions } from '@tiptap/suggestion';
 import Suggestion from '@tiptap/suggestion';
 import { VueRenderer } from '@tiptap/vue-3';
@@ -60,7 +61,7 @@ export const SlashCommand = Extension.create({
                         onUpdate: (props: any) => {
                             component.updateProps(props);
                             if (props.clientRect) {
-                                popup[0].setProps({
+                                popup?.[0]?.setProps({
                                     getReferenceClientRect:
                                         props.clientRect as () => DOMRect,
                                 });
@@ -68,7 +69,7 @@ export const SlashCommand = Extension.create({
                         },
                         onKeyDown: (props: any) => {
                             if (props.event.key === 'Escape') {
-                                popup[0].hide();
+                                popup?.[0]?.hide();
                                 return true;
                             }
                             return (
@@ -76,7 +77,7 @@ export const SlashCommand = Extension.create({
                             );
                         },
                         onExit: () => {
-                            popup[0].destroy();
+                            popup?.[0]?.destroy();
                             component.destroy();
                         },
                     };
@@ -121,6 +122,7 @@ export const SlashCommand = Extension.create({
     addProseMirrorPlugins() {
         return [
             Suggestion({
+                pluginKey: new PluginKey('slashCommand'),
                 editor: this.editor,
                 ...this.options.suggestion,
             }),

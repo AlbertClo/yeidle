@@ -23,7 +23,7 @@ const isOpen = usePage().props.sidebarOpen;
     <SidebarProvider
         v-else
         :default-open="isOpen"
-        class="relative h-svh min-h-0 overflow-hidden pt-12"
+        class="relative h-svh min-h-0 overflow-hidden pt-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
     >
         <slot />
     </SidebarProvider>

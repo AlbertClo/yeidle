@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ChevronLeft } from "lucide-vue-next"
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import type { SidebarProps } from "."
 import { cn } from "@/lib/utils"
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -18,6 +20,229 @@ const props = withDefaults(defineProps<SidebarProps>(), {
 })
 
 const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+// Swipe-to-open and swipe-to-close gesture for the full-width mobile drawer
+const SWIPE_LOCK_PX = 14
+const SWIPE_VELOCITY_THRESHOLD = 0.35
+const OPEN_OVERLAY_SELECTOR = [
+  '[data-slot="dialog-content"][data-state="open"]',
+  '[data-slot="popover-content"][data-state="open"]',
+  '[data-slot="dropdown-menu-content"][data-state="open"]',
+  '[data-slot="alert-dialog-content"][data-state="open"]',
+].join(', ')
+
+function drawerWidth(): number {
+  return typeof window !== 'undefined' ? window.innerWidth : 360
+}
+
+const dragOffset = ref<number | null>(null)
+const isDragging = ref(false)
+const suppressSheetAnimation = ref(false)
+let settleTimer: ReturnType<typeof setTimeout> | null = null
+
+type SwipeSession = {
+  mode: 'open' | 'close'
+  startX: number
+  startY: number
+  lastX: number
+  lastTime: number
+  velocityX: number
+  locked: boolean
+}
+
+let swipe: SwipeSession | null = null
+
+function clearSettleTimer() {
+  if (settleTimer !== null) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+  }
+}
+
+function insideHorizontalScroller(target: EventTarget | null): boolean {
+  let el = target instanceof HTMLElement ? target : null
+  while (el && el !== document.body) {
+    const style = window.getComputedStyle(el)
+    if (
+      (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+      el.scrollWidth > el.clientWidth + 2
+    ) {
+      return true
+    }
+    el = el.parentElement
+  }
+  return false
+}
+
+function handleTouchStart(e: TouchEvent) {
+  if (!isMobile.value || props.side !== 'left' || e.touches.length !== 1) {
+    return
+  }
+
+  if (document.querySelector(OPEN_OVERLAY_SELECTOR) !== null) {
+    return
+  }
+
+  const mode = openMobile.value ? 'close' : 'open'
+
+  if (
+    mode === 'open' &&
+    (insideHorizontalScroller(e.target) ||
+      (window.getSelection()?.toString().length ?? 0) > 0)
+  ) {
+    return
+  }
+
+  const touch = e.touches[0]
+  swipe = {
+    mode,
+    startX: touch.clientX,
+    startY: touch.clientY,
+    lastX: touch.clientX,
+    lastTime: performance.now(),
+    velocityX: 0,
+    locked: false,
+  }
+}
+
+function handleTouchMove(e: TouchEvent) {
+  if (!swipe || e.touches.length !== 1) {
+    return
+  }
+
+  const touch = e.touches[0]
+  const dx = touch.clientX - swipe.startX
+  const dy = touch.clientY - swipe.startY
+
+  if (!swipe.locked) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+      swipe = null
+      return
+    }
+
+    const validDirection = swipe.mode === 'open' ? dx > SWIPE_LOCK_PX : dx < -SWIPE_LOCK_PX
+    if (!validDirection || Math.abs(dx) < Math.abs(dy) * 1.5) {
+      return
+    }
+
+    swipe.locked = true
+    clearSettleTimer()
+    isDragging.value = true
+    suppressSheetAnimation.value = true
+
+    const width = drawerWidth()
+
+    if (swipe.mode === 'open') {
+      dragOffset.value = Math.min(0, -width + dx)
+      setOpenMobile(true)
+    }
+  }
+
+  const now = performance.now()
+  const dt = now - swipe.lastTime
+  if (dt > 0) {
+    swipe.velocityX = (touch.clientX - swipe.lastX) / dt
+  }
+  swipe.lastX = touch.clientX
+  swipe.lastTime = now
+
+  const width = drawerWidth()
+
+  if (swipe.mode === 'open') {
+    dragOffset.value = Math.max(-width, Math.min(0, -width + dx))
+  } else {
+    dragOffset.value = Math.max(-width, Math.min(0, dx))
+  }
+}
+
+function handleTouchEnd() {
+  if (!swipe) {
+    return
+  }
+
+  const finished = swipe
+  swipe = null
+
+  if (!finished.locked) {
+    return
+  }
+
+  isDragging.value = false
+  const width = drawerWidth()
+  const offset = dragOffset.value ?? 0
+  const progress = (width + offset) / width
+  const shouldOpen =
+    finished.mode === 'open'
+      ? finished.velocityX > SWIPE_VELOCITY_THRESHOLD || progress > 0.35
+      : finished.velocityX > -SWIPE_VELOCITY_THRESHOLD && progress > 0.65
+
+  if (shouldOpen) {
+    dragOffset.value = 0
+    settleTimer = setTimeout(() => {
+      dragOffset.value = null
+      settleTimer = null
+    }, 220)
+  } else {
+    dragOffset.value = -width
+    settleTimer = setTimeout(() => {
+      setOpenMobile(false)
+      dragOffset.value = null
+      settleTimer = null
+    }, 200)
+  }
+}
+
+function closeFromButton() {
+  suppressSheetAnimation.value = false
+  setOpenMobile(false)
+}
+
+watch(openMobile, (open) => {
+  if (open && !isDragging.value) {
+    suppressSheetAnimation.value = false
+  }
+})
+
+function handleTouchCancel() {
+  if (!swipe?.locked) {
+    swipe = null
+    return
+  }
+
+  swipe = null
+  isDragging.value = false
+  dragOffset.value = null
+  suppressSheetAnimation.value = false
+}
+
+const mobileSheetStyle = computed(() => {
+  const style: Record<string, string> = {
+    '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
+  }
+  if (suppressSheetAnimation.value) {
+    style.animation = 'none'
+  }
+  if (dragOffset.value !== null) {
+    style.transform = `translateX(${dragOffset.value}px)`
+    style.transition = isDragging.value ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+  }
+  return style
+})
+
+onMounted(() => {
+  document.addEventListener('touchstart', handleTouchStart, { passive: true })
+  document.addEventListener('touchmove', handleTouchMove, { passive: true })
+  document.addEventListener('touchend', handleTouchEnd, { passive: true })
+  document.addEventListener('touchcancel', handleTouchCancel, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  clearSettleTimer()
+  document.removeEventListener('touchstart', handleTouchStart)
+  document.removeEventListener('touchmove', handleTouchMove)
+  document.removeEventListener('touchend', handleTouchEnd)
+  document.removeEventListener('touchcancel', handleTouchCancel)
+})
 </script>
 
 <template>
@@ -36,17 +261,23 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
       data-slot="sidebar"
       data-mobile="true"
       :side="side"
-      class="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
-      :style="{
-        '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
-      }"
+      class="bg-sidebar text-sidebar-foreground w-full max-w-none border-r-0 p-0 sm:max-w-none [&>button]:hidden"
+      :style="mobileSheetStyle"
     >
       <SheetHeader class="sr-only">
         <SheetTitle>Sidebar</SheetTitle>
         <SheetDescription>Displays the mobile sidebar.</SheetDescription>
       </SheetHeader>
-      <div class="flex h-full w-full flex-col">
+      <div class="relative flex h-full w-full flex-col pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]">
         <slot />
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          class="absolute top-1/2 right-0 z-10 flex h-14 w-6 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-sidebar-border bg-background/80 text-muted-foreground shadow-xs active:bg-accent active:text-foreground focus-visible:outline-none"
+          @click="closeFromButton"
+        >
+          <ChevronLeft class="size-4" />
+        </button>
       </div>
     </SheetContent>
   </Sheet>

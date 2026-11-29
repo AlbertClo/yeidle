@@ -1,6 +1,7 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 import type { AuthorizationRealtimeConfig } from '@/stores/cloudAccount';
+import { fetchChannelAuthorization } from './realtime';
 
 type DeviceAuthorizationCallbacks = {
     approved: () => void;
@@ -30,7 +31,9 @@ export function startDeviceAuthorizationRealtime(
         wssPort: config.port,
         forceTLS: config.scheme === 'https',
         enabledTransports: ['ws', 'wss'],
-        authEndpoint: '/api/account/broadcasting-auth',
+        channelAuthorization: fetchChannelAuthorization(
+            '/api/account/broadcasting-auth',
+        ),
         Pusher,
     });
 

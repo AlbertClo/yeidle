@@ -21,6 +21,9 @@ const props = defineProps<{
     };
 }>();
 const approving = ref(false);
+const returnToApp =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('return_to') === 'app';
 
 function approve(): void {
     if (approving.value || props.authorization.approved) {
@@ -30,6 +33,11 @@ function approve(): void {
     approving.value = true;
     router.post(`/device/authorize/${props.authorization.id}`, undefined, {
         preserveScroll: true,
+        onSuccess: () => {
+            if (returnToApp) {
+                window.location.href = 'yeidle://auth-complete';
+            }
+        },
         onFinish: () => {
             approving.value = false;
         },
@@ -86,6 +94,11 @@ function approve(): void {
                     @click="approve"
                 >
                     {{ approving ? 'Connecting…' : 'Connect device' }}
+                </Button>
+            </CardFooter>
+            <CardFooter v-else-if="authorization.approved && returnToApp">
+                <Button as="a" href="yeidle://auth-complete" class="w-full">
+                    Return to Yeidle
                 </Button>
             </CardFooter>
         </Card>

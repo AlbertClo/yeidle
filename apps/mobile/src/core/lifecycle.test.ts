@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@capacitor/app', () => ({ App: {} }));
+vi.mock('@capacitor/core', () => ({
+    SystemBars: { setStyle: vi.fn().mockResolvedValue(undefined) },
+    SystemBarsStyle: { Dark: 'DARK', Light: 'LIGHT', Default: 'DEFAULT' },
+}));
 vi.mock('@inertiajs/vue3', () => ({ router: { visit: vi.fn() } }));
 vi.mock('@/navigation/historyNavigation', () => ({
     flushNavigationHistory: vi.fn(),

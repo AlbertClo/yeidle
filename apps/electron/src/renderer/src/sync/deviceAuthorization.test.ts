@@ -115,8 +115,31 @@ describe('device authorization realtime', () => {
             key: 'public-key',
             wsHost: 'ws.yeidle.test',
             forceTLS: true,
-            authEndpoint: '/api/account/broadcasting-auth',
         });
+
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: () => Promise.resolve({ auth: 'public-key:sig' }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const authCallback = vi.fn();
+        echo.options.channelAuthorization.customHandler(
+            {
+                socketId: '123.456',
+                channelName: 'private-device-authorizations.authorization-1',
+            },
+            authCallback,
+        );
+        await vi.waitFor(() => {
+            expect(authCallback).toHaveBeenCalledWith(null, {
+                auth: 'public-key:sig',
+            });
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/account/broadcasting-auth',
+            expect.objectContaining({ method: 'POST' }),
+        );
+        vi.unstubAllGlobals();
         expect(echo.privateChannel).toBe(
             'device-authorizations.authorization-1',
         );

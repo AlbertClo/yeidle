@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import AppCommandPalette from '@/components/AppCommandPalette.vue';
 import CloudAccountDialog from '@/components/CloudAccountDialog.vue';
+import CloudSyncStatus from '@/components/CloudSyncStatus.vue';
 import KeyBindingsDialog from '@/components/KeyBindingsDialog.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavPinned from '@/components/NavPinned.vue';
@@ -155,17 +156,24 @@ onBeforeUnmount(() => {
             </NavMain>
             <NavPinned />
         </SidebarContent>
-        <SidebarFooter class="group-data-[collapsible=icon]:hidden">
+        <SidebarFooter
+            class="flex-row items-center justify-between group-data-[collapsible=icon]:hidden"
+        >
             <button
                 type="button"
                 aria-label="About Yeidle"
-                class="block w-fit cursor-pointer text-sidebar-foreground opacity-20 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
+                class="ml-2 block w-fit cursor-pointer text-sidebar-foreground opacity-20 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
                 @click="aboutOpen = true"
             >
                 <YeidleWordmark class="h-auto w-18" />
             </button>
+            <CloudSyncStatus v-if="isMobile" />
         </SidebarFooter>
     </Sidebar>
+
+    <div v-if="!isMobile" class="window-no-drag fixed right-1 bottom-1 z-40">
+        <CloudSyncStatus />
+    </div>
 
     <AppCommandPalette :current-page-id="currentPageId" />
     <KeyBindingsDialog />

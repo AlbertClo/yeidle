@@ -60,9 +60,20 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
         case 'failed':
             markFailed(new Error(message.message));
             break;
-        case 'open-external':
-            void Browser.open({ url: message.url });
+        case 'open-external': {
+            let url = message.url;
+            try {
+                const parsed = new URL(url);
+                if (parsed.pathname.startsWith('/device/authorize/')) {
+                    parsed.searchParams.set('return_to', 'app');
+                    url = parsed.toString();
+                }
+            } catch {
+                // Keep the original URL if it cannot be parsed.
+            }
+            void Browser.open({ url });
             break;
+        }
         case 'documents-changed':
             changeListeners.forEach((listener) =>
                 listener(message.documentIds),
@@ -82,6 +93,10 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
                           value: message.value,
                       })
             ).catch(() => undefined);
+            if (message.value !== null) {
+                // Closes SFSafariViewController on iOS; Android returns via yeidle://auth-complete.
+                void Browser.close().catch(() => undefined);
+            }
             break;
         case 'persist-active-workspace':
             void Preferences.set({

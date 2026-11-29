@@ -1,5 +1,9 @@
 import { App } from '@capacitor/app';
-import type { PluginListenerHandle } from '@capacitor/core';
+import {
+    SystemBars,
+    SystemBarsStyle,
+    type PluginListenerHandle,
+} from '@capacitor/core';
 import { router } from '@inertiajs/vue3';
 import {
     flushNavigationHistory,
@@ -101,9 +105,23 @@ export async function setupMobileLifecycle(
     };
 }
 
+function syncSystemBarsStyle(): void {
+    const dark = document.documentElement.classList.contains('dark');
+    void SystemBars.setStyle({
+        style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+    }).catch(() => undefined);
+}
+
 /** Installs mobile lifecycle listeners once the renderer is mounted. */
-export function installMobileLifecycle(): Promise<() => Promise<void>> {
-    return setupMobileLifecycle({
+export async function installMobileLifecycle(): Promise<() => Promise<void>> {
+    syncSystemBarsStyle();
+    const themeObserver = new MutationObserver(syncSystemBarsStyle);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
+    });
+
+    const cleanup = await setupMobileLifecycle({
         app: App,
         hasOpenOverlay: () =>
             document.querySelector(OPEN_OVERLAY_SELECTOR) !== null,
@@ -131,4 +149,9 @@ export function installMobileLifecycle(): Promise<() => Promise<void>> {
             router.visit('/pages');
         },
     });
+
+    return async () => {
+        themeObserver.disconnect();
+        await cleanup();
+    };
 }

@@ -1,8 +1,57 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import type { ChannelAuthorizationOptions } from 'pusher-js/types/src/core/auth/options';
 import { reactive, readonly } from 'vue';
 
 import { requestCloudExchange } from './cloud';
+
+/**
+ * Pusher's default ajax transport uses XMLHttpRequest, which bypasses mobile's
+ * fetch-intercepting worker bridge. Authorize private/presence channels via
+ * fetch() so both Electron and Capacitor route through the local core.
+ */
+export function fetchChannelAuthorization(
+    endpoint: string,
+): ChannelAuthorizationOptions {
+    return {
+        customHandler: ({ socketId, channelName }, callback) => {
+            void fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    socket_id: socketId,
+                    channel_name: channelName,
+                }),
+            })
+                .then(async (response) => {
+                    if (!response.ok) {
+                        const error = Object.assign(
+                            new Error(
+                                `Realtime channel authorization failed (${response.status}).`,
+                            ),
+                            { status: response.status },
+                        );
+                        callback(error, null);
+
+                        return;
+                    }
+
+                    callback(null, await response.json());
+                })
+                .catch((error: unknown) => {
+                    callback(
+                        error instanceof Error
+                            ? error
+                            : new Error(String(error)),
+                        null,
+                    );
+                });
+        },
+    };
+}
 
 interface RealtimeConfig {
     enabled: boolean;
@@ -215,46 +264,9 @@ async function configureRealtimeSync(): Promise<void> {
             wssPort: config.port,
             forceTLS: config.scheme === 'https',
             enabledTransports: ['ws', 'wss'],
-            // Pusher's default ajax transport uses XMLHttpRequest, which bypasses
-            // mobile's fetch-intercepting worker bridge. Use fetch() directly.
-            channelAuthorization: {
-                customHandler: ({ socketId, channelName }, callback) => {
-                    void fetch('/api/cloud/broadcasting-auth', {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            socket_id: socketId,
-                            channel_name: channelName,
-                        }),
-                    })
-                        .then(async (response) => {
-                            if (!response.ok) {
-                                const error = Object.assign(
-                                    new Error(
-                                        `Realtime channel authorization failed (${response.status}).`,
-                                    ),
-                                    { status: response.status },
-                                );
-                                callback(error, null);
-
-                                return;
-                            }
-
-                            callback(null, await response.json());
-                        })
-                        .catch((error: unknown) => {
-                            callback(
-                                error instanceof Error
-                                    ? error
-                                    : new Error(String(error)),
-                                null,
-                            );
-                        });
-                },
-            },
+            channelAuthorization: fetchChannelAuthorization(
+                '/api/cloud/broadcasting-auth',
+            ),
             Pusher,
         });
 

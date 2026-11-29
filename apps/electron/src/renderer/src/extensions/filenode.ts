@@ -39,7 +39,15 @@ export const FileNode = Node.create({
                     class: 'file-node file-node-image',
                 }),
                 ['img', { src, alt: originalName, loading: 'lazy' }],
-                ['button', { class: 'file-node-menu-btn', contenteditable: 'false', 'data-media-menu': mediaId }, '⋮'],
+                [
+                    'button',
+                    {
+                        class: 'file-node-menu-btn',
+                        contenteditable: 'false',
+                        'data-media-menu': mediaId,
+                    },
+                    '⋮',
+                ],
             ];
         }
 
@@ -53,8 +61,19 @@ export const FileNode = Node.create({
                     'data-original-name': originalName,
                     class: 'file-node file-node-video',
                 }),
-                ['video', { src, controls: 'true', preload: 'metadata' }],
-                ['button', { class: 'file-node-menu-btn', contenteditable: 'false', 'data-media-menu': mediaId }, '⋮'],
+                [
+                    'video',
+                    { src, controls: '', playsinline: '', preload: 'metadata' },
+                ],
+                [
+                    'button',
+                    {
+                        class: 'file-node-menu-btn',
+                        contenteditable: 'false',
+                        'data-media-menu': mediaId,
+                    },
+                    '⋮',
+                ],
             ];
         }
 
@@ -70,7 +89,15 @@ export const FileNode = Node.create({
             ['span', { class: 'file-node-icon' }, '📎'],
             ['span', { class: 'file-node-name' }, originalName || 'File'],
             ['span', { class: 'file-node-size' }, sizeStr],
-            ['button', { class: 'file-node-menu-btn', contenteditable: 'false', 'data-media-menu': mediaId }, '⋮'],
+            [
+                'button',
+                {
+                    class: 'file-node-menu-btn',
+                    contenteditable: 'false',
+                    'data-media-menu': mediaId,
+                },
+                '⋮',
+            ],
         ];
     },
 
@@ -87,19 +114,29 @@ export const FileNode = Node.create({
                         if (!files || files.length === 0) return false;
 
                         event.preventDefault();
-                        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY });
+                        const pos = view.posAtCoords({
+                            left: event.clientX,
+                            top: event.clientY,
+                        });
 
                         Array.from(files).forEach((file) => {
                             uploadFile(file).then((media) => {
                                 if (media && pos) {
-                                    const node = view.state.schema.nodes.fileNode.create({
-                                        mediaId: media.id,
-                                        src: `/api/media/${media.id}`,
-                                        originalName: media.original_name,
-                                        mimeType: media.mime_type,
-                                        size: media.size,
-                                    });
-                                    const tr = view.state.tr.insert(pos.pos, node);
+                                    const node =
+                                        view.state.schema.nodes.fileNode.create(
+                                            {
+                                                mediaId: media.id,
+                                                src: `/api/media/${media.id}`,
+                                                originalName:
+                                                    media.original_name,
+                                                mimeType: media.mime_type,
+                                                size: media.size,
+                                            },
+                                        );
+                                    const tr = view.state.tr.insert(
+                                        pos.pos,
+                                        node,
+                                    );
                                     view.dispatch(tr);
                                 }
                             });
@@ -120,14 +157,21 @@ export const FileNode = Node.create({
 
                                 uploadFile(file).then((media) => {
                                     if (media) {
-                                        const node = view.state.schema.nodes.fileNode.create({
-                                            mediaId: media.id,
-                                            src: `/api/media/${media.id}`,
-                                            originalName: media.original_name,
-                                            mimeType: media.mime_type,
-                                            size: media.size,
-                                        });
-                                        const tr = view.state.tr.replaceSelectionWith(node);
+                                        const node =
+                                            view.state.schema.nodes.fileNode.create(
+                                                {
+                                                    mediaId: media.id,
+                                                    src: `/api/media/${media.id}`,
+                                                    originalName:
+                                                        media.original_name,
+                                                    mimeType: media.mime_type,
+                                                    size: media.size,
+                                                },
+                                            );
+                                        const tr =
+                                            view.state.tr.replaceSelectionWith(
+                                                node,
+                                            );
                                         view.dispatch(tr);
                                     }
                                 });
@@ -153,7 +197,10 @@ export async function uploadFile(file: File): Promise<UploadedMedia | null> {
         // 1. Init upload
         const initRes = await fetch('/api/media/init', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
             body: JSON.stringify({
                 filename: file.name,
                 size: file.size,
@@ -184,7 +231,10 @@ export async function uploadFile(file: File): Promise<UploadedMedia | null> {
         // 3. Complete
         const completeRes = await fetch('/api/media/complete', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
             body: JSON.stringify({ upload_id }),
         });
         if (!completeRes.ok) return null;
@@ -203,6 +253,7 @@ export async function uploadFile(file: File): Promise<UploadedMedia | null> {
 function formatSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024 * 1024 * 1024)
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
