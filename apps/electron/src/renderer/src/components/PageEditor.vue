@@ -43,6 +43,7 @@ import {
     FolderOpen,
     Pencil,
     RotateCcw,
+    Share2,
     Trash2,
 } from 'lucide-vue-next';
 import { GapCursor } from '@tiptap/pm/gapcursor';
@@ -2356,7 +2357,7 @@ let pendingProgressiveFocusBlockId: string | null =
 const mediaMenu = ref<{
     visible: boolean;
     top: number;
-    left: number;
+    right: number;
     mediaId: string;
     src: string;
     originalName: string;
@@ -2364,7 +2365,7 @@ const mediaMenu = ref<{
 }>({
     visible: false,
     top: 0,
-    left: 0,
+    right: 0,
     mediaId: '',
     src: '',
     originalName: '',
@@ -2392,7 +2393,7 @@ function showMediaMenu(btn: HTMLElement, mediaId: string) {
     mediaMenu.value = {
         visible: true,
         top: rect.bottom - editorEl.top + 4,
-        left: rect.left - editorEl.left,
+        right: Math.max(0, editorEl.right - rect.right),
         mediaId,
         src,
         originalName,
@@ -2414,6 +2415,21 @@ function hideMediaMenu() {
     editor.value?.view.focus();
 }
 
+const canShareMedia = computed(
+    () =>
+        typeof window !== 'undefined' &&
+        typeof window.Native?.shareMedia === 'function',
+);
+
+function mediaShare() {
+    const { mediaId, originalName } = mediaMenu.value;
+    hideMediaMenu();
+
+    void window.Native?.shareMedia?.(mediaId, originalName).catch(() => {
+        toast.error('Could not share this file.');
+    });
+}
+
 function mediaDownload() {
     const { src, originalName } = mediaMenu.value;
     const a = document.createElement('a');
@@ -2424,11 +2440,21 @@ function mediaDownload() {
 }
 
 function mediaOpen() {
-    fetch(`/api/media/${mediaMenu.value.mediaId}/open`, {
+    const { mediaId, originalName } = mediaMenu.value;
+    hideMediaMenu();
+
+    if (window.Native?.openMedia) {
+        void window.Native.openMedia(mediaId, originalName).catch(() => {
+            toast.error('Could not open this file.');
+        });
+
+        return;
+    }
+
+    fetch(`/api/media/${mediaId}/open`, {
         method: 'POST',
         headers: { Accept: 'application/json' },
     });
-    hideMediaMenu();
 }
 
 function mediaOpenFolder() {
@@ -2469,19 +2495,20 @@ function mediaDelete() {
     hideMediaMenu();
 }
 
-const mediaMenuActions = [
-    mediaDownload,
-    mediaOpen,
-    mediaOpenFolder,
-    mediaDelete,
-];
+const mediaMenuActions = computed(() =>
+    canShareMedia.value
+        ? [mediaOpen, mediaShare, mediaDelete]
+        : [mediaDownload, mediaOpen, mediaOpenFolder, mediaDelete],
+);
 
 function handleMediaMenuKeydown(e: KeyboardEvent) {
+    const actions = mediaMenuActions.value;
+
     if (e.key === 'ArrowDown') {
         e.preventDefault();
         mediaMenu.value.selectedIndex = Math.min(
             mediaMenu.value.selectedIndex + 1,
-            mediaMenuActions.length - 1,
+            actions.length - 1,
         );
     } else if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -2491,7 +2518,7 @@ function handleMediaMenuKeydown(e: KeyboardEvent) {
         );
     } else if (e.key === 'Enter') {
         e.preventDefault();
-        mediaMenuActions[mediaMenu.value.selectedIndex]();
+        actions[mediaMenu.value.selectedIndex]?.();
     } else if (e.key === 'Escape') {
         hideMediaMenu();
     }
@@ -3335,9 +3362,19 @@ function handleCollapseMouseDown(view: EditorView, event: MouseEvent): boolean {
 }
 
 function handleEditorMouseDown(view: EditorView, event: MouseEvent): boolean {
-    if ((event.target as HTMLElement | null)?.closest('video')) {
+    const target = event.target as HTMLElement | null;
+
+    if (target?.closest('video')) {
         // Let the browser's native <video controls> handle play/pause/scrub taps
         // instead of ProseMirror capturing mousedown for atom NodeSelection.
+        return true;
+    }
+
+    if (!keyboardShortcutsAvailable && target?.closest('.file-node')) {
+        // Prevent tapping an image, file, or its 3-dot button on touchscreens
+        // from focusing the editor and popping up the soft keyboard.
+        event.preventDefault();
+
         return true;
     }
 
@@ -4887,7 +4924,7 @@ function handleEditorClick(e: MouseEvent) {
         return;
     }
 
-    // Click on file node (non-image, non-video) opens in OS
+    // Click on file node (non-image, non-video) opens in OS (or native share sheet on mobile)
     const fileNode = target.closest('.file-node-file') as HTMLElement;
 
     if (fileNode) {
@@ -4895,10 +4932,21 @@ function handleEditorClick(e: MouseEvent) {
 
         if (mediaId) {
             e.preventDefault();
-            fetch(`/api/media/${mediaId}/open`, {
-                method: 'POST',
-                headers: { Accept: 'application/json' },
-            });
+
+            if (window.Native?.openMedia) {
+                const originalName =
+                    fileNode.getAttribute('data-original-name') || 'file';
+                void window.Native.openMedia(mediaId, originalName).catch(
+                    () => {
+                        toast.error('Could not open this file.');
+                    },
+                );
+            } else {
+                fetch(`/api/media/${mediaId}/open`, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json' },
+                });
+            }
         }
 
         return;
@@ -5071,62 +5119,108 @@ onBeforeUnmount(() => {
             ref="mediaMenuRef"
             tabindex="-1"
             class="absolute z-50 overflow-hidden rounded-md border border-border bg-popover whitespace-nowrap shadow-md outline-none"
-            :style="{ top: `${mediaMenu.top}px`, left: `${mediaMenu.left}px` }"
+            :style="{
+                top: `${mediaMenu.top}px`,
+                right: `${mediaMenu.right}px`,
+            }"
             @keydown="handleMediaMenuKeydown"
             @blur="hideMediaMenu"
         >
-            <button
-                class="flex w-full items-center gap-2 px-3 py-2 text-sm"
-                :class="
-                    mediaMenu.selectedIndex === 0
-                        ? 'bg-accent'
-                        : 'hover:bg-accent'
-                "
-                @mousedown.prevent="mediaDownload"
-                @mouseenter="mediaMenu.selectedIndex = 0"
-            >
-                <Download class="h-4 w-4" />
-                Download
-            </button>
-            <button
-                class="flex w-full items-center gap-2 px-3 py-2 text-sm"
-                :class="
-                    mediaMenu.selectedIndex === 1
-                        ? 'bg-accent'
-                        : 'hover:bg-accent'
-                "
-                @mousedown.prevent="mediaOpen"
-                @mouseenter="mediaMenu.selectedIndex = 1"
-            >
-                <ExternalLink class="h-4 w-4" />
-                Open
-            </button>
-            <button
-                class="flex w-full items-center gap-2 px-3 py-2 text-sm"
-                :class="
-                    mediaMenu.selectedIndex === 2
-                        ? 'bg-accent'
-                        : 'hover:bg-accent'
-                "
-                @mousedown.prevent="mediaOpenFolder"
-                @mouseenter="mediaMenu.selectedIndex = 2"
-            >
-                <FolderOpen class="h-4 w-4" />
-                Open folder
-            </button>
-            <button
-                class="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive"
-                :class="
-                    mediaMenu.selectedIndex === 3
-                        ? 'bg-accent'
-                        : 'hover:bg-accent'
-                "
-                @mousedown.prevent="mediaDelete"
-                @mouseenter="mediaMenu.selectedIndex = 3"
-            >
-                <Trash2 class="h-4 w-4" />
-                Delete
-            </button>
+            <template v-if="canShareMedia">
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm"
+                    :class="
+                        mediaMenu.selectedIndex === 0
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaOpen"
+                    @mouseenter="mediaMenu.selectedIndex = 0"
+                >
+                    <ExternalLink class="h-4 w-4" />
+                    Open
+                </button>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm"
+                    :class="
+                        mediaMenu.selectedIndex === 1
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaShare"
+                    @mouseenter="mediaMenu.selectedIndex = 1"
+                >
+                    <Share2 class="h-4 w-4" />
+                    Share
+                </button>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive"
+                    :class="
+                        mediaMenu.selectedIndex === 2
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaDelete"
+                    @mouseenter="mediaMenu.selectedIndex = 2"
+                >
+                    <Trash2 class="h-4 w-4" />
+                    Delete
+                </button>
+            </template>
+            <template v-else>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm"
+                    :class="
+                        mediaMenu.selectedIndex === 0
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaDownload"
+                    @mouseenter="mediaMenu.selectedIndex = 0"
+                >
+                    <Download class="h-4 w-4" />
+                    Download
+                </button>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm"
+                    :class="
+                        mediaMenu.selectedIndex === 1
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaOpen"
+                    @mouseenter="mediaMenu.selectedIndex = 1"
+                >
+                    <ExternalLink class="h-4 w-4" />
+                    Open
+                </button>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm"
+                    :class="
+                        mediaMenu.selectedIndex === 2
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaOpenFolder"
+                    @mouseenter="mediaMenu.selectedIndex = 2"
+                >
+                    <FolderOpen class="h-4 w-4" />
+                    Open folder
+                </button>
+                <button
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive"
+                    :class="
+                        mediaMenu.selectedIndex === 3
+                            ? 'bg-accent'
+                            : 'hover:bg-accent'
+                    "
+                    @mousedown.prevent="mediaDelete"
+                    @mouseenter="mediaMenu.selectedIndex = 3"
+                >
+                    <Trash2 class="h-4 w-4" />
+                    Delete
+                </button>
+            </template>
         </div>
     </div>
 

@@ -73,7 +73,7 @@ in
       $adb -e shell pm disable-user --user 0 "$app" >/dev/null 2>&1 || true
     done
     $adb -e install -r "$apk"
-    $adb -e shell am start -n com.yeidle.app/.MainActivity
+    $adb -e shell am start -n com.yeidle.app.debug/com.yeidle.app.MainActivity
     echo "Yeidle is running in the emulator. Close the emulator window to stop it."
   '';
 }

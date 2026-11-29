@@ -28,6 +28,10 @@ declare global {
             subscribeWorkspaceChange?: (
                 callback: (workspaceId: string) => void,
             ) => () => void;
+            /** Opens a media file in another native app (e.g. Gallery / PDF viewer). */
+            openMedia?: (mediaId: string, filename: string) => Promise<void>;
+            /** Opens the platform's native share / open-in-app sheet for a media file. */
+            shareMedia?: (mediaId: string, filename: string) => Promise<void>;
         };
     }
 }

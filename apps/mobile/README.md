@@ -77,5 +77,4 @@ work.
 ## Not done yet
 
 - Hiding keyboard-shortcut hints on phones
-- Opening a file in another app, or its folder
 - Not tried on a phone yet: Roam import

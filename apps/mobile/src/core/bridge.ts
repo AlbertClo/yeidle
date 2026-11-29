@@ -1,5 +1,15 @@
 import { Browser } from '@capacitor/browser';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
+import { Share } from '@capacitor/share';
+import { toBase64 } from '@yeidle/core/support/base64';
+
+interface FileOpenerPlugin {
+    open(options: { uri: string; mimeType?: string }): Promise<void>;
+}
+
+const FileOpener = registerPlugin<FileOpenerPlugin>('FileOpener');
 
 import { createMediaUrlCache } from './mediaUrls';
 import type {
@@ -205,6 +215,39 @@ export function installCoreFetch(): void {
     };
 }
 
+async function cacheMediaFile(
+    mediaId: string,
+    filename: string,
+): Promise<{ uri: string; mimeType: string }> {
+    const response = await coreFetch(
+        new Request(
+            new URL(
+                `/api/media/${encodeURIComponent(mediaId)}`,
+                window.location.origin,
+            ),
+        ),
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Could not load media ${mediaId} (HTTP ${response.status}).`,
+        );
+    }
+
+    const mimeType =
+        response.headers.get('content-type')?.split(';')[0]?.trim() || '*/*';
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const safeName = filename.replace(/[/\\?%*:|"<>]/g, '_').trim() || 'file';
+    const written = await Filesystem.writeFile({
+        path: `yeidle-share/${safeName}`,
+        data: toBase64(bytes),
+        directory: Directory.Cache,
+        recursive: true,
+    });
+
+    return { uri: written.uri, mimeType };
+}
+
 /** `window.Native` as the renderer expects it; there are no window controls. */
 export function installNative(): void {
     window.Native = {
@@ -217,6 +260,28 @@ export function installNative(): void {
             workspaceListeners.add(callback);
 
             return () => workspaceListeners.delete(callback);
+        },
+        async openMedia(mediaId: string, filename: string) {
+            const { uri, mimeType } = await cacheMediaFile(mediaId, filename);
+
+            if (
+                Capacitor.isNativePlatform() &&
+                Capacitor.getPlatform() === 'android'
+            ) {
+                await FileOpener.open({ uri, mimeType });
+
+                return;
+            }
+
+            await Share.share({ title: filename, files: [uri] });
+        },
+        async shareMedia(mediaId: string, filename: string) {
+            const { uri } = await cacheMediaFile(mediaId, filename);
+
+            await Share.share({
+                title: filename,
+                files: [uri],
+            });
         },
     };
 }
