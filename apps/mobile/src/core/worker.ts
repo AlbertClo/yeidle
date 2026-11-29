@@ -9,8 +9,14 @@ import type { AppResponse } from '@yeidle/core/http/http';
 import type { Router } from '@yeidle/core/http/router';
 
 import { sqliteFiles } from './files';
+import { accountBackupValue, recoverFromEviction } from './recovery';
 import { openStoragePool } from './sqlite';
-import type { CoreRequest, CoreResponse, WorkerMessage } from './protocol';
+import type {
+    ClientMessage,
+    CoreResponse,
+    InitMessage,
+    WorkerMessage,
+} from './protocol';
 
 /**
  * The core on Android, the counterpart of Electron's main process: it owns
@@ -21,17 +27,50 @@ import type { CoreRequest, CoreResponse, WorkerMessage } from './protocol';
 declare const self: DedicatedWorkerGlobalScope;
 
 const DATA_DIRECTORY = '/yeidle';
+const ACCOUNT_FILE = `${DATA_DIRECTORY}/cloud-account.json`;
 const CLOUD_URL =
     import.meta.env.VITE_YEIDLE_CLOUD_URL ?? 'https://app.yeidle.com';
 
 const post = (message: WorkerMessage) => self.postMessage(message);
 
-async function start(): Promise<{ router: Router; context: AppContext }> {
+async function start(
+    init: InitMessage,
+): Promise<{ router: Router; context: AppContext }> {
+    void navigator.storage?.persist?.().catch(() => undefined);
+
     const pool = await openStoragePool();
-    const files = sqliteFiles(
+    const baseFiles = sqliteFiles(
         pool.open(`${DATA_DIRECTORY}/app-files.sqlite`),
         pool,
     );
+    const mirrorAccount = (data: Uint8Array | string | null) => {
+        if (data === null) {
+            post({ type: 'persist-account', value: null });
+
+            return;
+        }
+
+        const text =
+            typeof data === 'string' ? data : new TextDecoder().decode(data);
+        post({ type: 'persist-account', value: accountBackupValue(text) });
+    };
+    const files: Host['files'] = {
+        ...baseFiles,
+        writeFile(path, data) {
+            baseFiles.writeFile(path, data);
+
+            if (baseFiles.join(path) === ACCOUNT_FILE) {
+                mirrorAccount(data);
+            }
+        },
+        unlink(path) {
+            baseFiles.unlink(path);
+
+            if (baseFiles.join(path) === ACCOUNT_FILE) {
+                mirrorAccount(null);
+            }
+        },
+    };
     const host: Host = {
         platform: 'android',
         appVersion: import.meta.env.VITE_APP_VERSION ?? '0.1.0',
@@ -63,9 +102,10 @@ async function start(): Promise<{ router: Router; context: AppContext }> {
         (path) => pool.open(path),
         (workspace) => workspace.documents.onChange(onDocumentsChanged),
     );
-    workspaces.onActiveChange((workspaceId) =>
-        post({ type: 'workspace-changed', workspaceId }),
-    );
+    workspaces.onActiveChange((workspaceId) => {
+        post({ type: 'workspace-changed', workspaceId });
+        post({ type: 'persist-active-workspace', workspaceId });
+    });
     context = createContext(host, workspaces, fileSettings(host));
     const router = createAppServer(context, {
         version: 'mobile',
@@ -73,13 +113,32 @@ async function start(): Promise<{ router: Router; context: AppContext }> {
         renderHtml: () => '',
     });
 
-    workspaces.active();
+    await recoverFromEviction(context, {
+        cloudAccount: init.cloudAccount,
+        activeWorkspaceId: init.activeWorkspaceId,
+    });
+
+    const active = workspaces.active();
+
+    // Seed native Preferences on first boot after upgrading an existing install
+    if (init.cloudAccount === null && baseFiles.isFile(ACCOUNT_FILE)) {
+        mirrorAccount(baseFiles.readText(ACCOUNT_FILE));
+    }
+
+    if (init.activeWorkspaceId !== active.id) {
+        post({ type: 'persist-active-workspace', workspaceId: active.id });
+    }
+
     cloudFor(context).scheduler.start();
 
     return { router, context };
 }
 
-const ready = start();
+let resolveInit: ((init: InitMessage) => void) | null = null;
+const initialized = new Promise<InitMessage>((resolve) => {
+    resolveInit = resolve;
+});
+const ready = initialized.then(start);
 
 ready.then(
     () => post({ type: 'ready' }),
@@ -90,8 +149,17 @@ ready.then(
         }),
 );
 
-self.onmessage = async (event: MessageEvent<CoreRequest>) => {
-    const request = event.data;
+self.onmessage = async (event: MessageEvent<ClientMessage>) => {
+    const message = event.data;
+
+    if (message.type === 'init') {
+        resolveInit?.(message);
+        resolveInit = null;
+
+        return;
+    }
+
+    const request = message;
     let response: CoreResponse;
 
     try {

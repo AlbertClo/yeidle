@@ -38,7 +38,7 @@ buildNpmPackage {
     ];
   };
 
-  npmDepsHash = "sha256-wSo7oZ2LVu+If5gcH/Z9kMQYEhOiVUdDds70yiBiIGM=";
+  npmDepsHash = "sha256-ygvqtiIphknFsjdQpCrJCoowOLTrbuvPCc56+wT7zRI=";
 
   # Electron comes from nixpkgs; nothing else needs install scripts (native
   # tool binaries such as esbuild's arrive as optional dependencies)

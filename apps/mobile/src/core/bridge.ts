@@ -1,13 +1,18 @@
 import { Browser } from '@capacitor/browser';
+import { Preferences } from '@capacitor/preferences';
 
 import { createMediaUrlCache } from './mediaUrls';
 import type {
     CoreRequest,
     CoreResponse,
+    InitMessage,
     UploadedFile,
     WorkerMessage,
 } from './protocol';
 import CoreWorker from './worker?worker';
+
+const ACCOUNT_PREFERENCE_KEY = 'cloud-account';
+const ACTIVE_WORKSPACE_PREFERENCE_KEY = 'active-workspace-id';
 
 /**
  * Connects the desktop renderer to the core worker, standing in for what
@@ -27,6 +32,22 @@ let markFailed: (error: Error) => void;
 export const coreReady = new Promise<void>((resolve, reject) => {
     markReady = resolve;
     markFailed = reject;
+});
+
+void Promise.all([
+    Preferences.get({ key: ACCOUNT_PREFERENCE_KEY })
+        .then((result) => result.value)
+        .catch(() => null),
+    Preferences.get({ key: ACTIVE_WORKSPACE_PREFERENCE_KEY })
+        .then((result) => result.value)
+        .catch(() => null),
+]).then(([cloudAccount, activeWorkspaceId]) => {
+    const init: InitMessage = {
+        type: 'init',
+        cloudAccount,
+        activeWorkspaceId,
+    };
+    worker.postMessage(init);
 });
 
 worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
@@ -51,6 +72,22 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
             workspaceListeners.forEach((listener) =>
                 listener(message.workspaceId),
             );
+            break;
+        case 'persist-account':
+            void (
+                message.value === null
+                    ? Preferences.remove({ key: ACCOUNT_PREFERENCE_KEY })
+                    : Preferences.set({
+                          key: ACCOUNT_PREFERENCE_KEY,
+                          value: message.value,
+                      })
+            ).catch(() => undefined);
+            break;
+        case 'persist-active-workspace':
+            void Preferences.set({
+                key: ACTIVE_WORKSPACE_PREFERENCE_KEY,
+                value: message.workspaceId,
+            }).catch(() => undefined);
             break;
         case 'response':
             pending.get(message.id)?.(message);

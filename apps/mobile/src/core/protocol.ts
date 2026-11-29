@@ -17,6 +17,14 @@ export type CoreRequest = {
     files: Record<string, UploadedFile>;
 };
 
+export type InitMessage = {
+    type: 'init';
+    cloudAccount: string | null;
+    activeWorkspaceId: string | null;
+};
+
+export type ClientMessage = InitMessage | CoreRequest;
+
 export type CoreResponse = {
     type: 'response';
     id: number;
@@ -31,4 +39,6 @@ export type WorkerMessage =
     | { type: 'failed'; message: string }
     | { type: 'open-external'; url: string }
     | { type: 'documents-changed'; documentIds: string[] }
-    | { type: 'workspace-changed'; workspaceId: string };
+    | { type: 'workspace-changed'; workspaceId: string }
+    | { type: 'persist-account'; value: string | null }
+    | { type: 'persist-active-workspace'; workspaceId: string };
