@@ -78,5 +78,4 @@ work.
 
 - Hiding keyboard-shortcut hints on phones
 - Opening a file in another app, or its folder
-- Not tried on a phone yet: live updates and cursors over Reverb, images,
-  Roam import
+- Not tried on a phone yet: images, Roam import

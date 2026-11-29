@@ -215,7 +215,46 @@ async function configureRealtimeSync(): Promise<void> {
             wssPort: config.port,
             forceTLS: config.scheme === 'https',
             enabledTransports: ['ws', 'wss'],
-            authEndpoint: '/api/cloud/broadcasting-auth',
+            // Pusher's default ajax transport uses XMLHttpRequest, which bypasses
+            // mobile's fetch-intercepting worker bridge. Use fetch() directly.
+            channelAuthorization: {
+                customHandler: ({ socketId, channelName }, callback) => {
+                    void fetch('/api/cloud/broadcasting-auth', {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            socket_id: socketId,
+                            channel_name: channelName,
+                        }),
+                    })
+                        .then(async (response) => {
+                            if (!response.ok) {
+                                const error = Object.assign(
+                                    new Error(
+                                        `Realtime channel authorization failed (${response.status}).`,
+                                    ),
+                                    { status: response.status },
+                                );
+                                callback(error, null);
+
+                                return;
+                            }
+
+                            callback(null, await response.json());
+                        })
+                        .catch((error: unknown) => {
+                            callback(
+                                error instanceof Error
+                                    ? error
+                                    : new Error(String(error)),
+                                null,
+                            );
+                        });
+                },
+            },
             Pusher,
         });
 

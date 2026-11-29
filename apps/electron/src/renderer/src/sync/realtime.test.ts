@@ -259,4 +259,67 @@ describe('realtime health', () => {
         });
         expect(mocks.requestCloudExchange).toHaveBeenCalledOnce();
     });
+
+    it('authorizes private channels through fetch instead of XHR', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve(enabledConfig),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve({ auth: 'app-key:sig' }),
+            })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 403,
+            });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { refreshRealtimeSync } = await import('./realtime');
+        await refreshRealtimeSync();
+
+        const { customHandler } = mocks.echoes[0].options.channelAuthorization;
+        const okCallback = vi.fn();
+        customHandler(
+            {
+                socketId: '123.456',
+                channelName: 'private-workspaces.workspace-1.sync',
+            },
+            okCallback,
+        );
+        await vi.waitFor(() => {
+            expect(okCallback).toHaveBeenCalledWith(null, {
+                auth: 'app-key:sig',
+            });
+        });
+        expect(fetchMock).toHaveBeenCalledWith('/api/cloud/broadcasting-auth', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                socket_id: '123.456',
+                channel_name: 'private-workspaces.workspace-1.sync',
+            }),
+        });
+
+        const errCallback = vi.fn();
+        customHandler(
+            {
+                socketId: '123.456',
+                channelName: 'private-workspaces.workspace-1.sync',
+            },
+            errCallback,
+        );
+        await vi.waitFor(() => {
+            expect(errCallback).toHaveBeenCalledOnce();
+        });
+        const [error, data] = errCallback.mock.calls[0];
+        expect(error).toBeInstanceOf(Error);
+        expect(error.status).toBe(403);
+        expect(data).toBeNull();
+    });
 });
