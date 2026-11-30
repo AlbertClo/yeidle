@@ -13,6 +13,7 @@ import {
 import { bindingLabel, eventMatchesCommand } from '@/stores/keyBindings';
 import { WORKSPACE_CHANGED_EVENT } from '@/stores/workspaces';
 import type { Page, SearchResult } from '@/types/node';
+import { requestInitialPageFocus } from '@/ui/pageFocus';
 import { OPEN_PAGE_SEARCH_EVENT } from '@/ui/pageSearch';
 
 const props = defineProps<{
@@ -177,6 +178,7 @@ function createPage() {
     })
         .then((res) => res.json())
         .then((page: Page) => {
+            requestInitialPageFocus(page.id);
             router.visit(`/pages/${page.id}`);
         });
 }

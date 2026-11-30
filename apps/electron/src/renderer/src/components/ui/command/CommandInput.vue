@@ -12,9 +12,11 @@ defineOptions({
   inheritAttrs: false,
 })
 
-const props = defineProps<ListboxFilterProps & {
+const props = withDefaults(defineProps<ListboxFilterProps & {
   class?: HTMLAttributes["class"]
-}>()
+}>(), {
+  autoFocus: true,
+})
 
 const emit = defineEmits<{
   search: [value: string]
@@ -34,14 +36,13 @@ watch(() => filterState.search, (val) => {
 <template>
   <div
     data-slot="command-input-wrapper"
-    class="flex h-9 items-center gap-2 border-b px-3"
+    class="flex h-12 items-center gap-2 border-b pr-11 pl-3 sm:h-9 sm:pr-8"
   >
     <Search class="size-4 shrink-0 opacity-50" />
     <ListboxFilter
       v-bind="{ ...forwardedProps, ...$attrs }"
       v-model="filterState.search"
       data-slot="command-input"
-      auto-focus
       :class="cn('placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50', props.class)"
     />
   </div>

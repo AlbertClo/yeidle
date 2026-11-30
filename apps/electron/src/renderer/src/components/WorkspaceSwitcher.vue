@@ -409,8 +409,7 @@ async function deleteWorkspace(workspace: Workspace): Promise<void> {
                 headers: { Accept: 'application/json' },
             });
             const payload = (await response.json().catch(() => null)) as
-                | (WorkspaceState & { message?: string })
-                | null;
+                (WorkspaceState & { message?: string }) | null;
 
             if (
                 !response.ok ||
@@ -791,7 +790,7 @@ onMounted(() => {
 
                 <div
                     v-if="managedWorkspace"
-                    class="flex min-h-14 items-center gap-3 rounded-md border px-3 py-2"
+                    class="flex min-h-14 flex-wrap items-center gap-3 rounded-md border px-3 py-2"
                 >
                     <form
                         v-if="editingWorkspaceId === managedWorkspace.id"
@@ -910,7 +909,9 @@ onMounted(() => {
                     v-if="managedWorkspace"
                     class="sm:justify-between"
                 >
-                    <div class="flex items-center gap-2">
+                    <div
+                        class="flex flex-wrap items-center justify-center gap-2 sm:justify-start"
+                    >
                         <TooltipProvider :delay-duration="0">
                             <Tooltip :disabled="canDelete(managedWorkspace)">
                                 <TooltipTrigger as-child>

@@ -16,6 +16,8 @@ import { refreshRealtimeSync } from '@/sync/realtime';
 const OPEN_OVERLAY_SELECTOR = [
     '[data-slot="dialog-content"][data-state="open"]',
     '[data-slot="sheet-content"][data-state="open"]',
+    '[data-sidebar="sidebar"][data-mobile="true"][data-state="open"]',
+    '[data-slot="mobile-radial-menu"][data-state="open"]',
     '[data-slot="popover-content"][data-state="open"]',
     '[data-slot="dropdown-menu-content"][data-state="open"]',
     '[data-slot="alert-dialog-content"][data-state="open"]',

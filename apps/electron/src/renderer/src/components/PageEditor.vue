@@ -4646,8 +4646,7 @@ const editor = useEditor({
                 : false;
         let focusedRequestedBoundary = false;
 
-        const shouldAutoFocus =
-            props.autoFocus !== false && keyboardShortcutsAvailable;
+        const shouldAutoFocus = props.autoFocus !== false;
 
         if (
             !focusedRequestedBlock &&

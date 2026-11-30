@@ -434,7 +434,7 @@ onBeforeUnmount(() => {
     <TooltipProvider>
         <Dialog v-model:open="isOpen">
             <DialogContent
-                class="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-2xl"
+                class="flex flex-col sm:max-h-[calc(100svh-2rem)] sm:max-w-2xl"
                 @open-auto-focus="handleOpenAutoFocus"
                 @keydown="handleDialogKeydown"
             >
@@ -462,13 +462,13 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div
-                    class="h-[60svh] min-h-0 [scrollbar-gutter:stable] space-y-1 overflow-y-auto py-2"
+                    class="min-h-0 flex-1 [scrollbar-gutter:stable] space-y-1 overflow-y-auto py-2 sm:h-[60svh] sm:flex-none"
                     @keydown="handleListKeydown"
                 >
                     <div
                         v-for="(definition, index) in filteredDefinitions"
                         :key="definition.id"
-                        class="grid grid-cols-[minmax(0,1fr)_11rem_auto_auto] items-center gap-2 rounded-md px-2 py-2"
+                        class="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 rounded-md px-2 py-2 sm:grid-cols-[minmax(0,1fr)_11rem_auto_auto]"
                         :class="[
                             conflicts.has(definition.id)
                                 ? 'bg-destructive/10'

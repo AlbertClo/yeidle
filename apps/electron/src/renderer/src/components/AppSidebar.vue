@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
 
     <Dialog v-model:open="aboutOpen">
         <DialogContent
-            class="sm:max-w-sm"
+            class="justify-center sm:max-w-sm sm:justify-start"
             @open-auto-focus="$event.preventDefault()"
         >
             <DialogHeader class="items-center text-center">

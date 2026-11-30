@@ -271,8 +271,13 @@ onBeforeUnmount(() => {
         v-model:open="isOpen"
         title="Command Palette"
         description="Search for an app command"
+        :auto-focus="keyboardShortcutsAvailable"
     >
-        <CommandInput placeholder="Type a command…" @search="query = $event" />
+        <CommandInput
+            placeholder="Type a command…"
+            :auto-focus="keyboardShortcutsAvailable"
+            @search="query = $event"
+        />
         <CommandList>
             <CommandEmpty>No commands found.</CommandEmpty>
             <CommandGroup v-if="filteredCommands.length > 0" heading="Commands">

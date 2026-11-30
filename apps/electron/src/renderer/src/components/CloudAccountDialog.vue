@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
             <button
                 type="button"
                 aria-label="Close"
-                class="absolute top-2 right-2 z-10 rounded-xs opacity-70 hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background focus:outline-hidden"
+                class="absolute top-[calc(0.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] right-3 z-10 rounded-xs p-1.5 opacity-70 hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background focus:outline-hidden sm:top-2 sm:right-2 sm:p-0"
                 @click="closeDialog"
             >
                 <X class="size-4" />

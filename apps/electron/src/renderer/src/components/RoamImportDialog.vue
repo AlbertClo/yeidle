@@ -194,8 +194,7 @@ function selectFile(event: Event): void {
 
 async function responsePayload<T>(response: Response): Promise<T> {
     const payload = (await response.json().catch(() => null)) as
-        | (T & { message?: string; errors?: Record<string, string[]> })
-        | null;
+        (T & { message?: string; errors?: Record<string, string[]> }) | null;
 
     if (!response.ok || payload === null) {
         const validationMessage = payload?.errors
@@ -425,7 +424,7 @@ function openImportedWorkspace(): void {
 <template>
     <Dialog :open="open" @update:open="updateOpen">
         <DialogContent
-            class="overflow-hidden p-0 sm:max-w-3xl"
+            class="overflow-y-auto px-0 pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] sm:max-w-3xl sm:overflow-hidden sm:p-0"
             :show-close-button="!busy"
             @escape-key-down="preventClose"
             @interact-outside="preventClose"

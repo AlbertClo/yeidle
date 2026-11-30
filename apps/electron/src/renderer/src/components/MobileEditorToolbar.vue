@@ -9,6 +9,7 @@ import {
 } from 'lucide-vue-next';
 import type { LucideIcon } from 'lucide-vue-next';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useSoftKeyboard } from '@/composables/useSoftKeyboard';
 import { runNodeCommand } from '@/ui/nodeCommands';
 import type { NodeCommand } from '@/ui/nodeCommands';
 
@@ -18,6 +19,7 @@ import type { NodeCommand } from '@/ui/nodeCommands';
  */
 
 const isPhone = useMediaQuery('(max-width: 768px)');
+const { keyboardOpen } = useSoftKeyboard();
 const editing = ref(false);
 
 const actions: {
@@ -60,7 +62,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        v-if="isPhone && editing"
+        v-if="isPhone && editing && keyboardOpen"
         class="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-sidebar-border bg-sidebar pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]"
         role="toolbar"
         aria-label="Editing"

@@ -3,6 +3,7 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import MobileRadialMenu from '@/components/MobileRadialMenu.vue';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
@@ -28,7 +29,7 @@ withDefaults(defineProps<Props>(), {
         />
         <AppContent
             variant="sidebar"
-            class="min-h-0 overflow-hidden md:peer-data-[variant=inset]:m-0 md:peer-data-[variant=inset]:rounded-none md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-0"
+            class="relative min-h-0 overflow-hidden md:peer-data-[variant=inset]:m-0 md:peer-data-[variant=inset]:rounded-none md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-0"
         >
             <div
                 scroll-region
@@ -37,11 +38,21 @@ withDefaults(defineProps<Props>(), {
             >
                 <div
                     data-main-scroll-content
-                    class="min-h-full pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]"
+                    class="min-h-full pb-[calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))+2rem)] md:pb-0"
                 >
                     <slot />
                 </div>
             </div>
+            <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 md:hidden"
+                :style="{
+                    height: 'calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 2rem)',
+                    background:
+                        'linear-gradient(to bottom, transparent 0%, var(--background) 2rem, var(--background) 100%)',
+                }"
+            />
         </AppContent>
+        <MobileRadialMenu />
     </AppShell>
 </template>

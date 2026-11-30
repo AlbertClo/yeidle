@@ -396,7 +396,7 @@ onBeforeUnmount(() => {
                         <span class="text-foreground">Typography preview</span>
                     </div>
 
-                    <div class="px-8 pt-7 pb-20">
+                    <div class="px-4 pt-7 pb-20 sm:px-8">
                         <p
                             class="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
                         >

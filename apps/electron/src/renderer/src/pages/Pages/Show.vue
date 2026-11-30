@@ -96,6 +96,7 @@ import { canonicalJson } from '@yeidle/core/loro/richText';
 import type { BreadcrumbItem } from '@/types';
 import type { Node, Page } from '@/types/node';
 import { hasOpenModal } from '@/ui/modal';
+import { consumeInitialPageFocus } from '@/ui/pageFocus';
 
 const props = defineProps<{
     page: Page;
@@ -386,7 +387,11 @@ function handleDocumentsChanged(event: Event) {
 
 let pulling = false;
 let pullAgain = false;
-const editorAutoFocus = ref(!restoringHistoryPosition);
+const requestedNewPageFocus = consumeInitialPageFocus(props.page.id);
+const editorAutoFocus = ref(
+    requestedNewPageFocus ||
+        (!restoringHistoryPosition && keyboardShortcutsAvailable),
+);
 let lastSelection: EditorSelectionBookmark | null = null;
 
 type Shape = { id: string; parent: string | null; children: string[] };
