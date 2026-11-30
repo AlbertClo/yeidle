@@ -3204,16 +3204,11 @@ function navigateAcrossDailyNoteBoundary(
     return true;
 }
 
-function handleCheckboxMouseDown(view: EditorView, event: MouseEvent): boolean {
-    if (event.button !== 0 || !(event.target instanceof Element)) {
-        return false;
-    }
-
-    const checkbox = event.target.closest<HTMLElement>(
-        '.node-checkbox[data-node-checkbox="true"]',
-    );
-
-    if (!checkbox || !view.dom.contains(checkbox)) {
+function toggleCheckboxElement(
+    view: EditorView,
+    checkbox: HTMLElement,
+): boolean {
+    if (!view.dom.contains(checkbox)) {
         return false;
     }
 
@@ -3228,9 +3223,12 @@ function handleCheckboxMouseDown(view: EditorView, event: MouseEvent): boolean {
         return false;
     }
 
-    event.preventDefault();
     userHasInteracted = true;
-    view.focus();
+
+    if (keyboardShortcutsAvailable) {
+        view.focus();
+    }
+
     view.dispatch(
         view.state.tr.setNodeMarkup(found.pos, undefined, {
             ...found.node.attrs,
@@ -3239,6 +3237,25 @@ function handleCheckboxMouseDown(view: EditorView, event: MouseEvent): boolean {
     );
 
     return true;
+}
+
+function handleCheckboxMouseDown(view: EditorView, event: MouseEvent): boolean {
+    if (event.button !== 0 || !(event.target instanceof Element)) {
+        return false;
+    }
+
+    const checkbox = event.target.closest<HTMLElement>(
+        '.node-checkbox[data-node-checkbox="true"]',
+    );
+
+    if (!checkbox || !view.dom.contains(checkbox)) {
+        return false;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    return toggleCheckboxElement(view, checkbox);
 }
 
 function setListItemCollapsed(
@@ -3331,6 +3348,29 @@ function collapseMarkerAtPointer(
     return listItem;
 }
 
+function toggleCollapseListItem(
+    view: EditorView,
+    listItem: HTMLLIElement,
+): boolean {
+    const itemPos = view.posAtDOM(listItem, 0) - 1;
+    const itemNode = view.state.doc.nodeAt(itemPos);
+
+    if (itemNode?.type.name !== 'listItem') {
+        return false;
+    }
+
+    if (keyboardShortcutsAvailable) {
+        view.focus();
+    }
+
+    return setListItemCollapsed(
+        view,
+        itemNode,
+        itemPos,
+        !isNodeCollapsed(itemNode.attrs.blockId as string),
+    );
+}
+
 function handleCollapseMouseDown(view: EditorView, event: MouseEvent): boolean {
     if (event.button !== 0) {
         return false;
@@ -3342,23 +3382,125 @@ function handleCollapseMouseDown(view: EditorView, event: MouseEvent): boolean {
         return false;
     }
 
-    const itemPos = view.posAtDOM(listItem, 0) - 1;
-    const itemNode = view.state.doc.nodeAt(itemPos);
+    event.preventDefault();
+    event.stopPropagation();
 
-    if (itemNode?.type.name !== 'listItem') {
+    return toggleCollapseListItem(view, listItem);
+}
+
+type PendingControlTap =
+    | {
+          kind: 'checkbox';
+          element: HTMLElement;
+          startX: number;
+          startY: number;
+      }
+    | {
+          kind: 'collapse';
+          listItem: HTMLLIElement;
+          startX: number;
+          startY: number;
+      };
+
+let pendingControlTap: PendingControlTap | null = null;
+const CONTROL_TAP_SLOP_PX = 10;
+
+function handleControlTouchStart(view: EditorView, event: TouchEvent): boolean {
+    if (event.touches.length !== 1 || !(event.target instanceof Element)) {
+        pendingControlTap = null;
+
         return false;
     }
 
+    const touch = event.touches[0];
+    const checkbox = event.target.closest<HTMLElement>(
+        '.node-checkbox[data-node-checkbox="true"]',
+    );
+
+    if (checkbox && view.dom.contains(checkbox)) {
+        pendingControlTap = {
+            kind: 'checkbox',
+            element: checkbox,
+            startX: touch.clientX,
+            startY: touch.clientY,
+        };
+
+        return false;
+    }
+
+    const marker = event.target.closest<HTMLElement>(
+        '.node-collapse-marker[data-collapsible="true"]',
+    );
+    const listItem = marker?.closest<HTMLLIElement>('.page-editor-list li');
+
+    if (marker && listItem && view.dom.contains(marker)) {
+        pendingControlTap = {
+            kind: 'collapse',
+            listItem,
+            startX: touch.clientX,
+            startY: touch.clientY,
+        };
+
+        return false;
+    }
+
+    pendingControlTap = null;
+
+    return false;
+}
+
+function handleControlTouchMove(_view: EditorView, event: TouchEvent): boolean {
+    if (!pendingControlTap || event.touches.length !== 1) {
+        return false;
+    }
+
+    const touch = event.touches[0];
+
+    if (
+        Math.hypot(
+            touch.clientX - pendingControlTap.startX,
+            touch.clientY - pendingControlTap.startY,
+        ) > CONTROL_TAP_SLOP_PX
+    ) {
+        pendingControlTap = null;
+    }
+
+    return false;
+}
+
+function handleControlTouchEnd(view: EditorView, event: TouchEvent): boolean {
+    const tap = pendingControlTap;
+    pendingControlTap = null;
+
+    if (!tap || event.changedTouches.length !== 1) {
+        return false;
+    }
+
+    const touch = event.changedTouches[0];
+
+    if (
+        Math.hypot(touch.clientX - tap.startX, touch.clientY - tap.startY) >
+        CONTROL_TAP_SLOP_PX
+    ) {
+        return false;
+    }
+
+    // Prevent the browser from focusing contenteditable / opening the soft
+    // keyboard or firing a follow-up synthetic mousedown.
     event.preventDefault();
     event.stopPropagation();
-    view.focus();
 
-    return setListItemCollapsed(
-        view,
-        itemNode,
-        itemPos,
-        !isNodeCollapsed(itemNode.attrs.blockId as string),
-    );
+    if (tap.kind === 'checkbox') {
+        return toggleCheckboxElement(view, tap.element);
+    }
+
+    return toggleCollapseListItem(view, tap.listItem);
+}
+
+function handleControlTouchCancel(): boolean {
+    pendingControlTap = null;
+
+    return false;
 }
 
 function handleEditorMouseDown(view: EditorView, event: MouseEvent): boolean {
@@ -4071,6 +4213,10 @@ const editor = useEditor({
         },
         handleDOMEvents: {
             mousedown: (view, event) => handleEditorMouseDown(view, event),
+            touchstart: (view, event) => handleControlTouchStart(view, event),
+            touchmove: (view, event) => handleControlTouchMove(view, event),
+            touchend: (view, event) => handleControlTouchEnd(view, event),
+            touchcancel: () => handleControlTouchCancel(),
         },
         handleKeyDown: (view, event) => {
             if (event.isComposing || hasOpenModal()) {
@@ -5695,6 +5841,12 @@ onBeforeUnmount(() => {
     opacity: 1;
 }
 
+@media (hover: none) {
+    .file-node .file-node-menu-btn {
+        opacity: 0.85;
+    }
+}
+
 .file-node-menu-btn:hover {
     background: rgba(0, 0, 0, 0.8);
 }
@@ -5768,6 +5920,17 @@ onBeforeUnmount(() => {
     border-radius: 3px;
     cursor: pointer;
     user-select: none;
+}
+
+@media (pointer: coarse) {
+    .node-checkbox::after {
+        content: '';
+        position: absolute;
+        top: -8px;
+        right: -6px;
+        bottom: -8px;
+        left: -10px;
+    }
 }
 
 .node-checkbox.is-checked {

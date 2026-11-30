@@ -74,6 +74,9 @@ const selectedImportSource = computed(
         importSources[0],
 );
 
+const canStopImport = Boolean(
+    typeof window !== 'undefined' && window.Native?.windowControls,
+);
 const busy = computed(
     () => phase.value === 'uploading' || phase.value === 'importing',
 );
@@ -638,6 +641,7 @@ function openImportedWorkspace(): void {
 
                                 <DialogFooter>
                                     <Button
+                                        v-if="!busy || canStopImport"
                                         type="button"
                                         variant="outline"
                                         :disabled="stopping"

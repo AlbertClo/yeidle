@@ -323,6 +323,8 @@ onBeforeUnmount(() => {
             aria-hidden="true"
             class="fixed inset-0 z-30 bg-black/15 transition-opacity"
             @pointerdown.stop.prevent
+            @touchstart.stop
+            @touchend.stop.prevent="open = false"
             @click.stop.prevent="open = false"
         />
 

@@ -133,9 +133,13 @@ onBeforeUnmount(() => {
             <SidebarMenuItem
                 v-for="(item, index) in pinnedItems"
                 :key="item.id"
-                draggable="true"
-                class="cursor-grab active:cursor-grabbing"
-                :class="{ 'opacity-50': draggedNodeId === item.id }"
+                :draggable="keyboardShortcutsAvailable"
+                :class="[
+                    keyboardShortcutsAvailable
+                        ? 'cursor-grab active:cursor-grabbing'
+                        : undefined,
+                    { 'opacity-50': draggedNodeId === item.id },
+                ]"
                 @dragstart="startDrag(item.id, $event)"
                 @dragover="moveDraggedItem(item.id, $event)"
                 @drop.stop="dropPin"

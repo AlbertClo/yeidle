@@ -518,6 +518,10 @@ async function renameWorkspace(workspace: Workspace): Promise<void> {
     }
 }
 
+const canShowOnDisk = Boolean(
+    typeof window !== 'undefined' && window.Native?.windowControls,
+);
+
 async function showWorkspaceOnDisk(
     workspace: Workspace,
     target: 'database' | 'media',
@@ -949,6 +953,7 @@ onMounted(() => {
                             </Tooltip>
                         </TooltipProvider>
                         <Button
+                            v-if="canShowOnDisk"
                             type="button"
                             variant="ghost"
                             class="text-muted-foreground hover:text-foreground"

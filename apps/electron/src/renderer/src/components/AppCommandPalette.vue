@@ -93,13 +93,17 @@ const commands = computed<PaletteCommand[]>(() => [
         shortcut: bindingLabel('navigation-history'),
         run: () => router.visit('/navigation-history'),
     },
-    {
-        id: 'new-window',
-        label: 'Open New Window',
-        icon: AppWindow,
-        shortcut: bindingLabel('new-window'),
-        run: openNewWindow,
-    },
+    ...(window.Native?.windowControls?.newWindow
+        ? [
+              {
+                  id: 'new-window',
+                  label: 'Open New Window',
+                  icon: AppWindow,
+                  shortcut: bindingLabel('new-window'),
+                  run: openNewWindow,
+              },
+          ]
+        : []),
     {
         id: 'toggle-left-sidebar',
         label: 'Toggle Left Sidebar',
