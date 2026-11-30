@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
+
+const mobilePkg = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8'),
+) as { version: string };
 
 /**
  * Yeidle on Android builds the desktop renderer (apps/electron/src/renderer)
@@ -29,6 +34,9 @@ const aliases = [
 ];
 
 export default defineConfig({
+    define: {
+        'import.meta.env.VITE_APP_VERSION': JSON.stringify(mobilePkg.version),
+    },
     plugins: [
         tailwindcss(),
         vue({

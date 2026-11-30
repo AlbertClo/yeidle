@@ -24,6 +24,11 @@ if [ -n "$untracked" ]; then
     printf '  %s\n' $untracked
 fi
 
+# 0. Bump patch version for the new build (unless caller already bumped)
+if [ "${SKIP_VERSION_BUMP:-0}" != "1" ]; then
+    node "$root/scripts/bump-version.mjs"
+fi
+
 # 1. Build. The build downloads npm packages by a pinned hash
 #    (npmDepsHash); when package-lock.json changed, Nix reports the new hash
 #    and the build is retried with it.

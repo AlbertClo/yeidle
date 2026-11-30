@@ -19,8 +19,8 @@ Once set up, cutting a new release should be a single command:
 
 ## Phase 0: Release Foundation & CI
 
-- [ ] **Unify versioning** across the monorepo (`apps/electron/package.json` is currently `0.2.0`, `apps/mobile/package.json` is `0.1.0`, and `apps/mobile/android/app/build.gradle` has `versionCode` / `versionName`).
-- [ ] **Add a version-bump script** (`scripts/bump-version.mjs` or similar) that updates all `package.json` files + Android `versionName` and increments `versionCode` in one step.
+- [x] **Unify versioning** across the monorepo (`apps/electron/package.json`, `apps/mobile/package.json`, `apps/mobile/android/app/build.gradle`, and `apps/mobile/vite.config.ts`).
+- [x] **Add a version-bump script** (`scripts/bump-version.mjs` / `npm run bump:version`) that updates all `package.json` files + Android `versionName` and increments `versionCode` in one step.
 - [ ] **Verify app metadata** (`productName: Yeidle`, `appId: com.yeidle.app`, description, homepage, license, and privacy policy URL for store listings).
 - [ ] **Add `.github/workflows/ci.yml`** to run on every push/PR:
   - [ ] `npm test` (`@yeidle/core`, `@yeidle/electron`, `@yeidle/mobile`)

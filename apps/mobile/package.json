@@ -1,6 +1,6 @@
 {
     "name": "@yeidle/mobile",
-    "version": "0.1.0",
+    "version": "0.2.2",
     "private": true,
     "description": "Yeidle for Android (Capacitor)",
     "type": "module",
@@ -11,7 +11,7 @@
         "test": "vitest run",
         "android:sync": "npm run build && cap sync android",
         "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
-        "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease"
+        "android:release": "node ../../scripts/bump-version.mjs && npm run android:sync && cd android && ./gradlew assembleRelease"
     },
     "devDependencies": {
         "@capacitor/cli": "^8.6.2",

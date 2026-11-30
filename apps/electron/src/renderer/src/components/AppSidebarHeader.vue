@@ -60,7 +60,7 @@ const workspaceSectionStyle = computed(() => ({
                 <SidebarTrigger class="-ml-1 shrink-0" />
                 <NavigationControls class="shrink-0" />
                 <div
-                    v-if="!isMobile && breadcrumbs && breadcrumbs.length > 0"
+                    v-if="breadcrumbs && breadcrumbs.length > 0"
                     class="min-w-0 flex-1"
                 >
                     <Breadcrumbs :breadcrumbs="breadcrumbs" />
