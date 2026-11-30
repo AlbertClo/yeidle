@@ -163,20 +163,33 @@ describe('CloudSync', () => {
         expect(relay.log.length).toBe(before);
     });
 
-    it('refuses to pair when both sides already have notes', async () => {
+    it('merges both sides seamlessly when pairing with notes on both sides', async () => {
         const relay = fakeRelay();
         const a = device();
         page(a, 'From A');
-        await syncOf(a, relay).connect(WORKSPACE);
+        const syncA = syncOf(a, relay);
+        await syncA.connect(WORKSPACE);
 
         const c = device();
         page(c, 'From C');
+        const syncC = syncOf(c, relay);
 
-        await expect(syncOf(c, relay).connect(WORKSPACE)).rejects.toThrow(
-            CloudError,
-        );
-        expect(syncOf(c, relay).configured()).toBe(false);
-        expect(new Meta(c.db()).get('cloud_workspace_id')).toBeNull();
+        const merged = await syncC.connect(WORKSPACE);
+        expect(merged).toMatchObject({
+            seeded: false,
+            bootstrapped: true,
+            ok: true,
+        });
+        expect(syncC.configured()).toBe(true);
+        expect(new Meta(c.db()).get('cloud_workspace_id')).toBe(WORKSPACE);
+
+        await syncA.exchange();
+        expect(snapshot(c)).toEqual(snapshot(a));
+        expect(
+            snapshot(c)
+                .pages.map((p: any) => p.title)
+                .sort(),
+        ).toEqual(['From A', 'From C']);
     });
 
     it('never pushes user:local, and does not count it as notes when pairing', async () => {

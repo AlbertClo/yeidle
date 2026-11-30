@@ -47,7 +47,11 @@ export function registerUserStateRoutes(router: Router, ctx: AppContext): void {
             date as string,
         );
 
-        return json({ id: page.id, date: page.daily_date });
+        return json({
+            id: page.id,
+            date: page.daily_date,
+            title: page.title,
+        });
     });
 
     router.get('/api/pins', () => json({ items: pins().listing() }));

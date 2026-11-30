@@ -7,6 +7,7 @@ export type SlashCommandItem = {
     label: string;
     icon: any;
     action: string;
+    keywords?: string[];
 };
 
 const props = defineProps<{

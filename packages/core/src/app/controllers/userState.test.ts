@@ -650,6 +650,7 @@ describe('daily notes route', () => {
         expect(response.json).toEqual({
             id: dailyNotePageId(ctx.workspace().id, '2026-08-30'),
             date: '2026-08-30',
+            title: 'August 30, 2026',
         });
         expect(findPage(ctx.db(), response.json.id)).toMatchObject({
             title: 'August 30, 2026',

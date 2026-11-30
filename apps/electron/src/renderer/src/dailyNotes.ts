@@ -34,10 +34,15 @@ export function adjacentDate(date: string, offset: number): string {
     return localDateString(shifted);
 }
 
-export async function openDailyNote(
+export type DailyNoteRef = {
+    id: string;
+    date: string;
+    title: string;
+};
+
+export async function ensureDailyNote(
     date = localDateString(),
-    focus?: DailyNoteFocus,
-): Promise<void> {
+): Promise<DailyNoteRef> {
     const response = await fetch('/api/daily-notes', {
         method: 'POST',
         headers: {
@@ -51,8 +56,17 @@ export async function openDailyNote(
         throw new Error('Could not open the daily note.');
     }
 
-    const page = (await response.json()) as { id: string };
+    const page = (await response.json()) as DailyNoteRef;
     void requestCloudExchange();
+
+    return page;
+}
+
+export async function openDailyNote(
+    date = localDateString(),
+    focus?: DailyNoteFocus,
+): Promise<void> {
+    const page = await ensureDailyNote(date);
     await new Promise<void>((resolve) => {
         const query = focus ? `?dailyFocus=${focus}` : '';
 

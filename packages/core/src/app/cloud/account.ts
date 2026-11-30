@@ -313,6 +313,20 @@ export class CloudAccount {
 
         try {
             const result = await this.syncFor().connect(workspace.id);
+
+            if (!result.ok) {
+                this.ctx.workspaces.markCloudStatus(
+                    workspace.id,
+                    'error',
+                    result.error ?? 'Could not sync this workspace.',
+                );
+
+                return {
+                    synced: false,
+                    reason: result.error ?? 'sync_failed',
+                };
+            }
+
             this.ctx.workspaces.markCloudStatus(workspace.id, 'ready');
 
             return { synced: true, result };

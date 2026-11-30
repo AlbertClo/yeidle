@@ -218,16 +218,16 @@ function adjustSize(amount: number): void {
     void save(draftFontFamily.value, fontSize);
 }
 
-async function toggleDeviceOnly(event: Event): Promise<void> {
+async function toggleSyncAcrossDevices(event: Event): Promise<void> {
     if (saving.value) {
         return;
     }
 
-    const checked = (event.target as HTMLInputElement).checked;
+    const sync = (event.target as HTMLInputElement).checked;
     saving.value = true;
 
     try {
-        await setTypographyDeviceOnly(checked);
+        await setTypographyDeviceOnly(!sync);
         draftFontFamily.value = fontFamilyPreference.value;
         draftFontSize.value = fontSizePreference.value;
     } catch {
@@ -290,12 +290,12 @@ onBeforeUnmount(() => {
                     >
                         <input
                             type="checkbox"
-                            :checked="typographyDeviceOnly"
+                            :checked="!typographyDeviceOnly"
                             :disabled="saving"
                             class="size-4 cursor-pointer rounded border-border accent-primary"
-                            @change="toggleDeviceOnly"
+                            @change="toggleSyncAcrossDevices"
                         />
-                        <span>Set only on this device</span>
+                        <span>Sync font and size across devices</span>
                     </label>
 
                     <div class="grid grid-cols-2 gap-3">

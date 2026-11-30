@@ -30,6 +30,7 @@ import {
     cloudAccount,
     enableWorkspaceCloudSync,
     loadCloudAccount,
+    syncActiveCloudWorkspace,
 } from '@/stores/cloudAccount';
 import {
     cloudSyncStatus as status,
@@ -123,7 +124,11 @@ const appearance = computed(() => {
     if (!online.value) {
         return {
             label: 'Offline',
-            detail: 'Changes will sync after the realtime connection returns.',
+            detail:
+                realtimeHealth.error ??
+                (status.value.configured
+                    ? 'Changes will sync after the realtime connection returns.'
+                    : 'This workspace is not paired yet. Tap Sync now to download it.'),
             icon: Cloud,
             color: 'text-muted-foreground',
         };
@@ -147,6 +152,40 @@ function formatTimestamp(value: string | null | undefined): string {
     return Number.isNaN(timestamp.getTime())
         ? value
         : timestamp.toLocaleString();
+}
+
+async function syncNow(): Promise<void> {
+    if (
+        syncing.value ||
+        localWorkspace.value ||
+        !cloudAccount.value?.signed_in
+    ) {
+        return;
+    }
+
+    syncing.value = true;
+
+    try {
+        if (
+            !status.value?.configured ||
+            activeWorkspace.value?.cloud_status !== 'ready'
+        ) {
+            await syncActiveCloudWorkspace();
+        } else {
+            await requestCloudExchange();
+        }
+
+        await Promise.all([refreshRealtimeSync(), loadStatus()]);
+        toast.success('Workspace synced.');
+    } catch (reason) {
+        const message =
+            reason instanceof Error
+                ? reason.message
+                : 'Could not sync this workspace.';
+        toast.error(message);
+    } finally {
+        syncing.value = false;
+    }
 }
 
 async function syncCurrentWorkspace(): Promise<void> {
@@ -351,6 +390,18 @@ onBeforeUnmount(() => {
                 <DropdownMenuSeparator
                     v-if="activeWorkspace && !localWorkspace"
                 />
+                <DropdownMenuItem
+                    v-if="
+                        activeWorkspace &&
+                        !localWorkspace &&
+                        cloudAccount?.signed_in
+                    "
+                    :disabled="syncing"
+                    @select="syncNow"
+                >
+                    <RefreshCw :class="syncing ? 'animate-spin' : undefined" />
+                    {{ syncing ? 'Syncing…' : 'Sync now' }}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                     v-if="activeWorkspace && !localWorkspace"
                     @select="openCloudAccount"

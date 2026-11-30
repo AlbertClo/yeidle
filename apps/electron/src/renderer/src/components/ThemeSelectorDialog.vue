@@ -167,16 +167,16 @@ async function selectTheme(theme: Theme): Promise<void> {
     }
 }
 
-async function toggleDeviceOnly(event: Event): Promise<void> {
+async function toggleSyncAcrossDevices(event: Event): Promise<void> {
     if (saving.value) {
         return;
     }
 
-    const checked = (event.target as HTMLInputElement).checked;
+    const sync = (event.target as HTMLInputElement).checked;
     saving.value = true;
 
     try {
-        await setThemeDeviceOnly(checked);
+        await setThemeDeviceOnly(!sync);
     } catch {
         toast.error('Could not update the theme sync setting.');
     } finally {
@@ -230,12 +230,12 @@ onBeforeUnmount(() => {
                     >
                         <input
                             type="checkbox"
-                            :checked="themeDeviceOnly"
+                            :checked="!themeDeviceOnly"
                             :disabled="saving"
                             class="size-4 cursor-pointer rounded border-border accent-primary"
-                            @change="toggleDeviceOnly"
+                            @change="toggleSyncAcrossDevices"
                         />
-                        <span>Set only on this device</span>
+                        <span>Sync theme across devices</span>
                     </label>
 
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">

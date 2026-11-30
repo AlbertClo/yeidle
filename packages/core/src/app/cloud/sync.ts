@@ -22,9 +22,9 @@ import type { CloudFetch } from './http';
  * leaves the device.
  *
  * Pairing rules: an empty cloud workspace is seeded from this device, an
- * empty local workspace is filled from the cloud, and two non-empty sides
- * are refused — the same notes converted separately on two devices are
- * different Loro histories and would merge into duplicates.
+ * empty local workspace is filled from the cloud, and when both sides already
+ * have updates they are merged seamlessly via Loro (pushing local updates and
+ * pulling all cloud updates).
  */
 
 export type CloudCredentials = { url: string; token: string };
@@ -154,13 +154,6 @@ export class CloudSync {
 
         this.db.transaction(() => {
             if (!sameWorkspace) {
-                if (cloudSeq > 0 && localHasData) {
-                    throw new CloudError(
-                        'This workspace has notes both on this device and in Yeidle Cloud. ' +
-                            'Open the cloud workspace from an empty workspace instead.',
-                    );
-                }
-
                 seeded = cloudSeq === 0 && localHasData;
                 bootstrapped = cloudSeq > 0;
                 // Everything local goes up; everything in the cloud comes down
@@ -519,8 +512,10 @@ export class CloudSync {
                 );
             }
 
-            this.apply(updates);
-            this.meta.set('cloud_cursor', Math.max(cursor, since));
+            this.db.transaction(() => {
+                this.apply(updates);
+                this.meta.set('cloud_cursor', Math.max(cursor, since));
+            });
             pulled += updates.length;
 
             if (response.body?.has_more !== true) {

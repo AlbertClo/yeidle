@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner';
 import AppCommandPalette from '@/components/AppCommandPalette.vue';
 import CloudAccountDialog from '@/components/CloudAccountDialog.vue';
 import CloudSyncStatus from '@/components/CloudSyncStatus.vue';
+import DatePickerDialog from '@/components/DatePickerDialog.vue';
 import KeyBindingsDialog from '@/components/KeyBindingsDialog.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavPinned from '@/components/NavPinned.vue';
@@ -192,6 +193,7 @@ onBeforeUnmount(() => {
     <ThemeSelectorDialog />
     <TypographySelectorDialog />
     <CloudAccountDialog />
+    <DatePickerDialog />
 
     <Dialog v-model:open="aboutOpen">
         <DialogContent

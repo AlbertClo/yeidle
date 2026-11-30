@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { reloadNavigationHistory } from '@/navigation/historyNavigation';
+import { cloudSyncStatus, loadCloudSyncStatus } from '@/stores/cloudSyncStatus';
 import { loadCollapsedNodes } from '@/stores/collapsedNodes';
 import { loadKeyBindings } from '@/stores/keyBindings';
 import { loadPins } from '@/stores/pins';
@@ -11,6 +12,8 @@ import {
     runWorkspaceChange,
     workspaceState,
 } from '@/stores/workspaces';
+import { requestCloudExchange } from '@/sync/cloud';
+import { refreshRealtimeSync } from '@/sync/realtime';
 import type { Workspace } from '@/types/workspace';
 
 export type CloudAccountWorkspace = {
@@ -51,22 +54,114 @@ export type AuthorizationResponse = {
 export const cloudAccount = ref<CloudAccountState | null>(null);
 
 let accountRequest: Promise<CloudAccountState> | null = null;
+let autoSyncPromise: Promise<void> | null = null;
+
+function activeWorkspaceNeedsInitialSync(): boolean {
+    if (cloudAccount.value?.signed_in !== true) {
+        return false;
+    }
+
+    const active = workspaceState.value?.workspaces.find(
+        (workspace) =>
+            workspace.id === workspaceState.value?.active_workspace_id,
+    );
+
+    if (!active || active.cloud_status === 'local') {
+        return false;
+    }
+
+    if (
+        active.cloud_status === 'available' ||
+        active.cloud_status === 'syncing' ||
+        active.cloud_status === 'error'
+    ) {
+        return true;
+    }
+
+    return (
+        cloudSyncStatus.value !== null &&
+        (!cloudSyncStatus.value.configured ||
+            cloudSyncStatus.value.health === 'never_synced')
+    );
+}
+
+/**
+ * Pairs and downloads the active cloud workspace if it was activated while
+ * still unpaired or never synced (for example, when refreshing an account
+ * replaces a deleted workspace with a newly imported one).
+ */
+export async function ensureActiveCloudWorkspaceSynced(): Promise<boolean> {
+    if (autoSyncPromise !== null) {
+        await autoSyncPromise;
+
+        return false;
+    }
+
+    await Promise.all([loadWorkspaceState(), loadCloudSyncStatus()]).catch(
+        () => undefined,
+    );
+
+    if (!activeWorkspaceNeedsInitialSync()) {
+        return false;
+    }
+
+    let synced = false;
+    autoSyncPromise = (async () => {
+        try {
+            if (cloudSyncStatus.value?.configured) {
+                await requestCloudExchange();
+            } else {
+                await syncActiveCloudWorkspace();
+            }
+
+            await Promise.all([
+                loadPreferences(true),
+                loadPins(true),
+                loadCollapsedNodes(true),
+                refreshRealtimeSync(),
+                loadCloudSyncStatus(),
+            ]).catch(() => undefined);
+            synced = true;
+            router.visit('/pages', { replace: true });
+        } catch {
+            await loadWorkspaceState(true).catch(() => undefined);
+        }
+    })().finally(() => {
+        autoSyncPromise = null;
+    });
+
+    await autoSyncPromise;
+
+    return synced;
+}
 
 async function reconcileWorkspaceState(): Promise<void> {
     const previousWorkspaceId = workspaceState.value?.active_workspace_id;
 
     await loadWorkspaceState(true);
 
-    if (
+    const switched =
         previousWorkspaceId !== undefined &&
-        workspaceState.value?.active_workspace_id !== previousWorkspaceId
-    ) {
+        workspaceState.value?.active_workspace_id !== previousWorkspaceId;
+
+    if (switched) {
         resetWorkspaceCaches();
+    }
+
+    if (activeWorkspaceNeedsInitialSync()) {
+        await ensureActiveCloudWorkspaceSynced();
+
+        return;
+    }
+
+    if (switched) {
         await Promise.all([
             loadPreferences(true),
             loadPins(true),
             loadCollapsedNodes(true),
             reloadNavigationHistory('/pages'),
+            refreshRealtimeSync(),
+            loadCloudSyncStatus(),
         ]).catch(() => undefined);
         router.visit('/pages', { replace: true });
     }
@@ -103,6 +198,10 @@ export async function loadCloudAccount(
         .then((response) => json<CloudAccountState>(response))
         .then((state) => {
             cloudAccount.value = state;
+
+            if (state.signed_in) {
+                void ensureActiveCloudWorkspaceSynced();
+            }
 
             return state;
         })

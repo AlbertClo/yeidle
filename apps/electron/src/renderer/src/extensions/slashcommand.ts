@@ -4,19 +4,81 @@ import { type SuggestionOptions } from '@tiptap/suggestion';
 import Suggestion from '@tiptap/suggestion';
 import { VueRenderer } from '@tiptap/vue-3';
 import tippy, { type Instance } from 'tippy.js';
-import { Upload } from 'lucide-vue-next';
+import { Calendar, CalendarDays, Upload } from 'lucide-vue-next';
+import { toast } from 'vue-sonner';
 import SlashCommandSuggestion from '@/components/SlashCommandSuggestion.vue';
 import type { SlashCommandItem } from '@/components/SlashCommandSuggestion.vue';
+import { adjacentDate, ensureDailyNote, localDateString } from '@/dailyNotes';
 import { uploadFile } from '@/extensions/filenode';
 import {
     insertMediaAsSiblingNodes,
     selectedListItemId,
 } from '@/extensions/mediaInsertion';
 import type { UploadedMedia } from '@/extensions/mediaInsertion';
+import { pickDate } from '@/ui/datePicker';
 
 const COMMANDS: SlashCommandItem[] = [
-    { id: 'upload', label: 'Upload file', icon: Upload, action: 'upload' },
+    {
+        id: 'date',
+        label: 'Date Picker',
+        icon: Calendar,
+        action: 'date',
+        keywords: ['date', 'calendar'],
+    },
+    {
+        id: 'today',
+        label: 'Today',
+        icon: CalendarDays,
+        action: 'today',
+        keywords: ['today', 'date'],
+    },
+    {
+        id: 'tomorrow',
+        label: 'Tomorrow',
+        icon: CalendarDays,
+        action: 'tomorrow',
+        keywords: ['tomorrow', 'date'],
+    },
+    {
+        id: 'yesterday',
+        label: 'Yesterday',
+        icon: CalendarDays,
+        action: 'yesterday',
+        keywords: ['yesterday', 'date'],
+    },
+    {
+        id: 'upload',
+        label: 'Upload file',
+        icon: Upload,
+        action: 'upload',
+        keywords: ['upload', 'file', 'image'],
+    },
 ];
+
+async function insertDailyNoteLink(
+    editor: any,
+    insertPos: number,
+    date: string,
+): Promise<void> {
+    try {
+        const page = await ensureDailyNote(date);
+        const pos = Math.min(insertPos, editor.state.doc.content.size);
+
+        editor
+            .chain()
+            .focus(pos)
+            .insertContent([
+                {
+                    type: 'mention',
+                    attrs: { id: page.id, label: page.title },
+                },
+                { type: 'text', text: ' ' },
+            ])
+            .run();
+    } catch {
+        toast.error('Could not insert the daily note link.');
+    }
+}
 
 export const SlashCommand = Extension.create({
     name: 'slashCommand',
@@ -27,8 +89,18 @@ export const SlashCommand = Extension.create({
                 char: '/',
                 startOfLine: false,
                 items: ({ query }: { query: string }) => {
-                    return COMMANDS.filter((item) =>
-                        item.label.toLowerCase().includes(query.toLowerCase()),
+                    const normalized = query.trim().toLowerCase();
+
+                    if (!normalized) {
+                        return COMMANDS;
+                    }
+
+                    return COMMANDS.filter(
+                        (item) =>
+                            item.label.toLowerCase().includes(normalized) ||
+                            item.keywords?.some((keyword) =>
+                                keyword.includes(normalized),
+                            ),
                     );
                 },
                 render: () => {
@@ -83,8 +155,59 @@ export const SlashCommand = Extension.create({
                     };
                 },
                 command: ({ editor, range, props: item }: any) => {
+                    const insertPos = range.from;
                     // Delete the /command text
                     editor.chain().focus().deleteRange(range).run();
+
+                    if (item.action === 'today') {
+                        void insertDailyNoteLink(
+                            editor,
+                            insertPos,
+                            localDateString(),
+                        );
+
+                        return;
+                    }
+
+                    if (item.action === 'tomorrow') {
+                        void insertDailyNoteLink(
+                            editor,
+                            insertPos,
+                            adjacentDate(localDateString(), 1),
+                        );
+
+                        return;
+                    }
+
+                    if (item.action === 'yesterday') {
+                        void insertDailyNoteLink(
+                            editor,
+                            insertPos,
+                            adjacentDate(localDateString(), -1),
+                        );
+
+                        return;
+                    }
+
+                    if (item.action === 'date') {
+                        void pickDate().then((date) => {
+                            if (date) {
+                                void insertDailyNoteLink(
+                                    editor,
+                                    insertPos,
+                                    date,
+                                );
+                            } else {
+                                const pos = Math.min(
+                                    insertPos,
+                                    editor.state.doc.content.size,
+                                );
+                                editor.chain().focus(pos).run();
+                            }
+                        });
+
+                        return;
+                    }
 
                     if (item.action === 'upload') {
                         const anchorBlockId = selectedListItemId(editor);

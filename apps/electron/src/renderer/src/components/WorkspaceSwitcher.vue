@@ -168,7 +168,14 @@ function visitPages(): void {
 }
 
 async function activate(workspace: Workspace): Promise<void> {
-    if (loading.value || workspace.id === state.value?.active_workspace_id) {
+    const needsSync =
+        workspace.cloud_status !== 'local' &&
+        workspace.cloud_status !== 'ready';
+
+    if (
+        loading.value ||
+        (workspace.id === state.value?.active_workspace_id && !needsSync)
+    ) {
         return;
     }
 
@@ -224,6 +231,7 @@ async function activate(workspace: Workspace): Promise<void> {
                 loadKeyBindings(true),
                 loadPins(true),
                 loadCollapsedNodes(true),
+                refreshRealtimeSync(),
             ]).catch(() => undefined);
             await reloadNavigationHistory('/pages').catch(() => undefined);
             visitPages();
