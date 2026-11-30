@@ -1,18 +1,38 @@
 <script setup lang="ts">
+import { router } from '@inertiajs/vue3';
 import { useMediaQuery } from '@vueuse/core';
-import { CalendarDays, Search, SquareTerminal, X } from 'lucide-vue-next';
+import {
+    CalendarDays,
+    FileText,
+    Pin,
+    Search,
+    SquarePen,
+    SquareTerminal,
+    X,
+} from 'lucide-vue-next';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { useSoftKeyboard } from '@/composables/useSoftKeyboard';
 import { openDailyNote } from '@/dailyNotes';
+import { loadPins, pinnedItems } from '@/stores/pins';
+import type { Page } from '@/types/node';
 import { openCommandPalette } from '@/ui/commandPalette';
+import { requestInitialPageFocus } from '@/ui/pageFocus';
 import { openPageSearch } from '@/ui/pageSearch';
 
 const isPhone = useMediaQuery('(max-width: 768px)');
 const { keyboardOpen } = useSoftKeyboard();
 const open = ref(false);
+const pinsDialogOpen = ref(false);
 const hoveredActionId = ref<string | null>(null);
 const fabRef = ref<HTMLButtonElement | null>(null);
 
@@ -39,16 +59,59 @@ async function goToDailyNotes(): Promise<void> {
     }
 }
 
-// Ordered from bottom to top along a quarter-circle arc up-left from the FAB.
+function openPinnedItems(): void {
+    pinsDialogOpen.value = true;
+    void loadPins(true).catch(() => undefined);
+}
+
+function visitPinnedPage(pageId: string): void {
+    pinsDialogOpen.value = false;
+    router.visit(`/pages/${pageId}`);
+}
+
+function formatQuickNoteTitle(now: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+    return `Quick note ${date} ${time}`;
+}
+
+async function createQuickNote(): Promise<void> {
+    const title = formatQuickNoteTitle(new Date());
+
+    try {
+        const response = await fetch('/api/pages', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
+            body: JSON.stringify({ title }),
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const page = (await response.json()) as Page;
+        requestInitialPageFocus(page.id);
+        router.visit(`/pages/${page.id}`);
+    } catch {
+        toast.error('Could not create a quick note.');
+    }
+}
+
+// Inner ring (R = 88px, bottom to top) + outer orbit (R = 156px) fanning up-left from the FAB.
 const actions: RadialAction[] = [
     {
-        id: 'command-palette',
-        label: 'Command palette',
-        icon: SquareTerminal,
+        id: 'pinned-items',
+        label: 'Pinned items',
+        icon: Pin,
         tx: -88,
         ty: 0,
         delayMs: 0,
-        run: openCommandPalette,
+        run: openPinnedItems,
     },
     {
         id: 'daily-notes',
@@ -67,6 +130,24 @@ const actions: RadialAction[] = [
         ty: -88,
         delayMs: 40,
         run: openPageSearch,
+    },
+    {
+        id: 'command-palette',
+        label: 'Command palette',
+        icon: SquareTerminal,
+        tx: -140,
+        ty: -58,
+        delayMs: 60,
+        run: openCommandPalette,
+    },
+    {
+        id: 'quick-note',
+        label: 'Quick note',
+        icon: SquarePen,
+        tx: -58,
+        ty: -140,
+        delayMs: 75,
+        run: createQuickNote,
     },
 ];
 
@@ -236,7 +317,7 @@ onBeforeUnmount(() => {
             <div
                 v-if="hoveredAction"
                 aria-live="polite"
-                class="pointer-events-none absolute right-0 bottom-36 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
+                class="pointer-events-none absolute right-0 bottom-52 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
             >
                 {{ hoveredAction.label }}
             </div>
@@ -289,4 +370,36 @@ onBeforeUnmount(() => {
             </button>
         </div>
     </div>
+
+    <Dialog v-model:open="pinsDialogOpen">
+        <DialogContent
+            class="sm:max-w-md"
+            @open-auto-focus="$event.preventDefault()"
+        >
+            <DialogHeader>
+                <DialogTitle>Pinned</DialogTitle>
+                <DialogDescription>
+                    Jump to one of your pinned pages.
+                </DialogDescription>
+            </DialogHeader>
+
+            <div v-if="pinnedItems.length > 0" class="flex flex-col gap-1">
+                <button
+                    v-for="item in pinnedItems"
+                    :key="item.id"
+                    type="button"
+                    class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-accent active:bg-accent"
+                    @click="visitPinnedPage(item.id)"
+                >
+                    <FileText class="size-4 shrink-0 text-muted-foreground" />
+                    <span class="min-w-0 flex-1 truncate">{{
+                        item.title || '[untitled]'
+                    }}</span>
+                </button>
+            </div>
+            <p v-else class="py-6 text-center text-sm text-muted-foreground">
+                No pinned pages yet. Pin a page from its ⋮ menu.
+            </p>
+        </DialogContent>
+    </Dialog>
 </template>

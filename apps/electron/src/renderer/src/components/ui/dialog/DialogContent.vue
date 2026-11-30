@@ -48,15 +48,16 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         <X />
         <span class="sr-only">Close</span>
       </DialogClose>
+
+      <div
+        aria-hidden="true"
+        class="pointer-events-none fixed inset-x-0 bottom-0 z-10 sm:hidden"
+        :style="{
+          height: 'calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 2rem)',
+          background:
+            'linear-gradient(to bottom, transparent 0%, var(--background) 2rem, var(--background) 100%)',
+        }"
+      />
     </DialogContent>
-    <div
-      aria-hidden="true"
-      class="pointer-events-none fixed inset-x-0 bottom-0 z-50 sm:hidden"
-      :style="{
-        height: 'calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 2rem)',
-        background:
-          'linear-gradient(to bottom, transparent 0%, var(--background) 2rem, var(--background) 100%)',
-      }"
-    />
   </DialogPortal>
 </template>
