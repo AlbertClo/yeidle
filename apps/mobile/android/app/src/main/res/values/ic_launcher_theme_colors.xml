@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_bg_light">#FFFFFF</color>
+    <color name="ic_launcher_bg_blush">#FFF7FB</color>
+    <color name="ic_launcher_bg_catppuccin_latte">#EFF1F5</color>
+    <color name="ic_launcher_bg_gruvbox_light">#FBF1C7</color>
+    <color name="ic_launcher_bg_solarized_light">#FDF6E3</color>
+    <color name="ic_launcher_bg_paper">#F7F3EA</color>
+    <color name="ic_launcher_bg_dark">#0A0A0A</color>
+    <color name="ic_launcher_bg_catppuccin_mocha">#1E1E2E</color>
+    <color name="ic_launcher_bg_gruvbox_dark">#282828</color>
+    <color name="ic_launcher_bg_tokyo_night">#1A1B26</color>
+    <color name="ic_launcher_bg_cyberpunk">#160B2D</color>
+    <color name="ic_launcher_bg_nord">#2E3440</color>
+    <color name="ic_launcher_bg_solarized_dark">#002B36</color>
+    <color name="ic_launcher_bg_cobalt2">#193549</color>
+    <color name="ic_launcher_bg_monokai">#272822</color>
+</resources>

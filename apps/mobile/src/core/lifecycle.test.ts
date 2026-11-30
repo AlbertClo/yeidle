@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@capacitor/app', () => ({ App: {} }));
 vi.mock('@capacitor/core', () => ({
+    Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' },
+    registerPlugin: () => ({
+        setThemeIcon: vi.fn().mockResolvedValue(undefined),
+    }),
     SystemBars: { setStyle: vi.fn().mockResolvedValue(undefined) },
     SystemBarsStyle: { Dark: 'DARK', Light: 'LIGHT', Default: 'DEFAULT' },
 }));

@@ -1,5 +1,6 @@
 import type { ComputedRef, Ref } from 'vue';
 import { computed, ref } from 'vue';
+import { syncDesktopAppIcon } from '@/lib/appIcon';
 import type { Appearance, ResolvedAppearance, Theme } from '@/types';
 import { DEFAULT_APPEARANCE, isDarkTheme, isTheme } from '../types/theme';
 
@@ -23,6 +24,7 @@ export function updateTheme(value: Appearance): void {
         'dark',
         isDarkTheme(resolvedTheme),
     );
+    syncDesktopAppIcon(resolvedTheme);
 }
 
 const setCookie = (name: string, value: string, days = 365) => {

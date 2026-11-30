@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_bg_cobalt2" />
+    <foreground android:drawable="@drawable/ic_yeidle_fg_cobalt2" />
+    <monochrome android:drawable="@drawable/ic_yeidle_monochrome" />
+</adaptive-icon>

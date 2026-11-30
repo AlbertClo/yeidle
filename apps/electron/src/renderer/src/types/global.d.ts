@@ -32,6 +32,8 @@ declare global {
             openMedia?: (mediaId: string, filename: string) => Promise<void>;
             /** Opens the platform's native share / open-in-app sheet for a media file. */
             shareMedia?: (mediaId: string, filename: string) => Promise<void>;
+            /** Updates the native desktop window / dock / launcher icon to match the active theme. */
+            setAppIcon?: (payload: { pngDataUrl: string; svg: string }) => void;
         };
     }
 }

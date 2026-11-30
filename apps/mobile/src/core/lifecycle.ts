@@ -1,9 +1,17 @@
 import { App } from '@capacitor/app';
 import {
+    Capacitor,
+    registerPlugin,
     SystemBars,
     SystemBarsStyle,
     type PluginListenerHandle,
 } from '@capacitor/core';
+
+interface AppIconPlugin {
+    setThemeIcon(options: { theme: string }): Promise<void>;
+}
+
+const AppIcon = registerPlugin<AppIconPlugin>('AppIcon');
 import { router } from '@inertiajs/vue3';
 import {
     flushNavigationHistory,
@@ -107,20 +115,25 @@ export async function setupMobileLifecycle(
     };
 }
 
-function syncSystemBarsStyle(): void {
+function syncThemeToNative(): void {
     const dark = document.documentElement.classList.contains('dark');
     void SystemBars.setStyle({
         style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
     }).catch(() => undefined);
+
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+        const theme = document.documentElement.dataset.theme ?? 'default';
+        void AppIcon.setThemeIcon({ theme }).catch(() => undefined);
+    }
 }
 
 /** Installs mobile lifecycle listeners once the renderer is mounted. */
 export async function installMobileLifecycle(): Promise<() => Promise<void>> {
-    syncSystemBarsStyle();
-    const themeObserver = new MutationObserver(syncSystemBarsStyle);
+    syncThemeToNative();
+    const themeObserver = new MutationObserver(syncThemeToNative);
     themeObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['class'],
+        attributeFilter: ['class', 'data-theme'],
     });
 
     const cleanup = await setupMobileLifecycle({

@@ -66,6 +66,9 @@ const Native = {
 
         return () => unsubscribe(id);
     },
+    setAppIcon: (payload: { pngDataUrl: string; svg: string }) => {
+        ipcRenderer.send('yeidle:app-icon', payload);
+    },
 };
 
 contextBridge.exposeInMainWorld('Native', Native);

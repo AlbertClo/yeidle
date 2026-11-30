@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,10 +17,12 @@ import {
     BrowserWindow,
     ipcMain,
     Menu,
+    nativeImage,
     net,
     protocol,
     shell,
 } from 'electron';
+import type { NativeImage } from 'electron';
 
 import {
     proxyToDevServer,
@@ -128,6 +131,7 @@ workspaces.onActiveChange((workspaceId) => {
 });
 const context = createContext(host, workspaces, fileSettings(host));
 let htmlTemplate: string | null = null;
+let currentAppIcon: NativeImage | null = null;
 
 const server = createAppServer(context, {
     version: app.getVersion(),
@@ -181,6 +185,7 @@ function createWindow(): BrowserWindow {
         frame: false,
         transparent: true,
         autoHideMenuBar: true,
+        ...(currentAppIcon ? { icon: currentAppIcon } : {}),
         webPreferences: {
             preload: path.join(import.meta.dirname, '../preload/index.mjs'),
             sandbox: false,
@@ -311,6 +316,64 @@ ipcMain.on('yeidle:window', (event, action: string) => {
 
     event.returnValue = window.isMaximized();
 });
+
+function updateLinuxDesktopIcon(svg: string, png: Buffer): void {
+    if (process.platform !== 'linux' || runningFromSource) {
+        return;
+    }
+
+    const xdgDataHome =
+        process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+    const hicolorDir = path.join(xdgDataHome, 'icons', 'hicolor');
+    const scalableDir = path.join(hicolorDir, 'scalable', 'apps');
+    const pngDir = path.join(hicolorDir, '256x256', 'apps');
+
+    try {
+        fs.mkdirSync(scalableDir, { recursive: true });
+        fs.mkdirSync(pngDir, { recursive: true });
+        fs.writeFileSync(path.join(scalableDir, 'yeidle.svg'), svg, 'utf8');
+        fs.writeFileSync(path.join(pngDir, 'yeidle.png'), png);
+        const now = new Date();
+        fs.utimesSync(hicolorDir, now, now);
+    } catch {
+        return;
+    }
+
+    execFile('gtk-update-icon-cache', ['-f', '-t', hicolorDir], () => {});
+}
+
+ipcMain.on(
+    'yeidle:app-icon',
+    (_event, payload: { pngDataUrl?: unknown; svg?: unknown }) => {
+        if (
+            !payload ||
+            typeof payload.pngDataUrl !== 'string' ||
+            !payload.pngDataUrl.startsWith('data:image/png;base64,')
+        ) {
+            return;
+        }
+
+        const image = nativeImage.createFromDataURL(payload.pngDataUrl);
+
+        if (image.isEmpty()) {
+            return;
+        }
+
+        currentAppIcon = image;
+
+        for (const window of BrowserWindow.getAllWindows()) {
+            window.setIcon(image);
+        }
+
+        if (process.platform === 'darwin') {
+            app.dock?.setIcon(image);
+        }
+
+        if (typeof payload.svg === 'string' && payload.svg.startsWith('<svg')) {
+            updateLinuxDesktopIcon(payload.svg, image.toPNG());
+        }
+    },
+);
 
 void app.whenReady().then(async () => {
     // No application menu: its accelerators (Ctrl+Q, Ctrl+W, …) belong to
