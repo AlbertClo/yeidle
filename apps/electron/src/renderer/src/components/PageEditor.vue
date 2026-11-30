@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { serializeSliceToMarkdown } from '@/editor/clipboardMarkdown';
 import { moveNodeTransaction } from '@/editor/moveNode';
 import { blocksPlainText } from '@/editor/nodeText';
 import {
@@ -4211,6 +4212,7 @@ const editor = useEditor({
         attributes: {
             class: 'outline-none',
         },
+        clipboardTextSerializer: (slice) => serializeSliceToMarkdown(slice),
         handleDOMEvents: {
             mousedown: (view, event) => handleEditorMouseDown(view, event),
             touchstart: (view, event) => handleControlTouchStart(view, event),
