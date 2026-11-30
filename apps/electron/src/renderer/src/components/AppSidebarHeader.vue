@@ -52,18 +52,19 @@ const workspaceSectionStyle = computed(() => ({
 
         <div
             :class="[
-                'flex h-full min-w-0 flex-1 items-center gap-2 bg-background pl-4',
+                '@container flex h-full min-w-0 flex-1 items-center gap-2 bg-background pl-4',
                 isMobile ? 'pr-3' : '',
             ]"
         >
-            <div class="window-no-drag flex min-w-0 items-center gap-2">
-                <SidebarTrigger class="-ml-1" />
-                <NavigationControls />
-                <template
+            <div class="window-no-drag flex min-w-0 flex-1 items-center gap-2">
+                <SidebarTrigger class="-ml-1 shrink-0" />
+                <NavigationControls class="shrink-0" />
+                <div
                     v-if="!isMobile && breadcrumbs && breadcrumbs.length > 0"
+                    class="min-w-0 flex-1"
                 >
                     <Breadcrumbs :breadcrumbs="breadcrumbs" />
-                </template>
+                </div>
             </div>
             <div class="window-no-drag ml-auto shrink-0">
                 <PageSearch :current-page-id="currentPageId" />
