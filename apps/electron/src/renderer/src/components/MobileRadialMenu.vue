@@ -135,8 +135,8 @@ const actions: RadialAction[] = [
         id: 'command-palette',
         label: 'Command palette',
         icon: SquareTerminal,
-        tx: -140,
-        ty: -58,
+        tx: -129,
+        ty: -53,
         delayMs: 60,
         run: openCommandPalette,
     },
@@ -144,8 +144,8 @@ const actions: RadialAction[] = [
         id: 'quick-note',
         label: 'Quick note',
         icon: SquarePen,
-        tx: -58,
-        ty: -140,
+        tx: -53,
+        ty: -129,
         delayMs: 75,
         run: createQuickNote,
     },
@@ -186,12 +186,26 @@ function findHoveredAction(clientX: number, clientY: number): string | null {
     return closestId;
 }
 
+function blurEditorIfFocused(): void {
+    const active = document.activeElement;
+
+    if (
+        active instanceof HTMLElement &&
+        (active.closest('.ProseMirror') !== null ||
+            active.matches('input, textarea, [contenteditable="true"]'))
+    ) {
+        active.blur();
+    }
+}
+
 function handleFabPointerDown(event: PointerEvent): void {
     if (event.button !== 0 && event.pointerType === 'mouse') {
         return;
     }
 
     event.preventDefault();
+    event.stopPropagation();
+    blurEditorIfFocused();
     const el = fabRef.value;
 
     if (!el) {
@@ -308,7 +322,8 @@ onBeforeUnmount(() => {
             v-if="open"
             aria-hidden="true"
             class="fixed inset-0 z-30 bg-black/15 transition-opacity"
-            @pointerdown.prevent="open = false"
+            @pointerdown.stop.prevent
+            @click.stop.prevent="open = false"
         />
 
         <div
@@ -317,7 +332,7 @@ onBeforeUnmount(() => {
             <div
                 v-if="hoveredAction"
                 aria-live="polite"
-                class="pointer-events-none absolute right-0 bottom-52 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
+                class="pointer-events-none absolute right-0 bottom-48 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
             >
                 {{ hoveredAction.label }}
             </div>
@@ -348,7 +363,8 @@ onBeforeUnmount(() => {
                             ? `${action.delayMs}ms`
                             : '0ms',
                 }"
-                @click="trigger(action)"
+                @pointerdown.stop.prevent
+                @click.stop.prevent="trigger(action)"
             >
                 <component :is="action.icon" class="size-5" />
             </button>
@@ -361,8 +377,9 @@ onBeforeUnmount(() => {
                 class="relative flex size-13 touch-none items-center justify-center rounded-full border border-border bg-primary text-primary-foreground shadow-lg transition-transform duration-150 select-none active:scale-95"
                 @pointerdown="handleFabPointerDown"
                 @pointermove="handleFabPointerMove"
-                @pointerup="finishPointer($event, false)"
-                @pointercancel="finishPointer($event, true)"
+                @pointerup.stop.prevent="finishPointer($event, false)"
+                @pointercancel.stop.prevent="finishPointer($event, true)"
+                @click.stop.prevent
                 @keydown="handleFabKeydown"
             >
                 <X v-if="open" class="size-5" />
@@ -373,33 +390,58 @@ onBeforeUnmount(() => {
 
     <Dialog v-model:open="pinsDialogOpen">
         <DialogContent
-            class="sm:max-w-md"
+            class="justify-end gap-4 sm:max-w-md sm:justify-start"
+            :show-close-button="false"
             @open-auto-focus="$event.preventDefault()"
         >
-            <DialogHeader>
-                <DialogTitle>Pinned</DialogTitle>
-                <DialogDescription>
-                    Jump to one of your pinned pages.
-                </DialogDescription>
-            </DialogHeader>
+            <div class="flex min-h-0 flex-col gap-3">
+                <DialogHeader class="text-left">
+                    <DialogTitle class="flex items-center gap-2 text-lg">
+                        <Pin class="size-4 text-muted-foreground" />
+                        Pinned
+                    </DialogTitle>
+                    <DialogDescription class="sr-only">
+                        Jump to one of your pinned pages.
+                    </DialogDescription>
+                </DialogHeader>
 
-            <div v-if="pinnedItems.length > 0" class="flex flex-col gap-1">
-                <button
-                    v-for="item in pinnedItems"
-                    :key="item.id"
-                    type="button"
-                    class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-accent active:bg-accent"
-                    @click="visitPinnedPage(item.id)"
+                <div
+                    v-if="pinnedItems.length > 0"
+                    class="flex max-h-[62svh] flex-col gap-2 overflow-y-auto py-1"
                 >
-                    <FileText class="size-4 shrink-0 text-muted-foreground" />
-                    <span class="min-w-0 flex-1 truncate">{{
-                        item.title || '[untitled]'
-                    }}</span>
-                </button>
+                    <button
+                        v-for="item in pinnedItems"
+                        :key="item.id"
+                        type="button"
+                        class="flex min-h-13 w-full items-center gap-3 rounded-xl border border-border/70 bg-muted/40 px-4 py-3 text-left text-base font-medium transition-transform hover:bg-accent active:scale-[0.98] active:bg-accent"
+                        @click="visitPinnedPage(item.id)"
+                    >
+                        <FileText
+                            class="size-5 shrink-0 text-muted-foreground"
+                        />
+                        <span class="min-w-0 flex-1 truncate">{{
+                            item.title || '[untitled]'
+                        }}</span>
+                    </button>
+                </div>
+                <p
+                    v-else
+                    class="rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted-foreground"
+                >
+                    No pinned pages yet. Pin a page from its ⋮ menu.
+                </p>
+
+                <div class="flex justify-end pt-1">
+                    <button
+                        type="button"
+                        aria-label="Close pinned items"
+                        class="flex size-13 items-center justify-center rounded-full border border-border bg-secondary text-secondary-foreground shadow-sm transition-transform active:scale-95"
+                        @click="pinsDialogOpen = false"
+                    >
+                        <X class="size-5" />
+                    </button>
+                </div>
             </div>
-            <p v-else class="py-6 text-center text-sm text-muted-foreground">
-                No pinned pages yet. Pin a page from its ⋮ menu.
-            </p>
         </DialogContent>
     </Dialog>
 </template>
