@@ -4,7 +4,7 @@ import { type SuggestionOptions } from '@tiptap/suggestion';
 import Suggestion from '@tiptap/suggestion';
 import { VueRenderer } from '@tiptap/vue-3';
 import tippy, { type Instance } from 'tippy.js';
-import { Calendar, CalendarDays, Upload } from 'lucide-vue-next';
+import { Calendar, CalendarDays, Clock, Upload } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import SlashCommandSuggestion from '@/components/SlashCommandSuggestion.vue';
 import type { SlashCommandItem } from '@/components/SlashCommandSuggestion.vue';
@@ -47,6 +47,20 @@ const COMMANDS: SlashCommandItem[] = [
         keywords: ['yesterday', 'date'],
     },
     {
+        id: 'timestamp',
+        label: 'Timestamp',
+        icon: Clock,
+        action: 'timestamp',
+        keywords: ['timestamp', 'datetime', 'now', 'time', 'date'],
+    },
+    {
+        id: 'time',
+        label: 'Current Time',
+        icon: Clock,
+        action: 'time',
+        keywords: ['time', 'current', 'now', 'clock'],
+    },
+    {
         id: 'upload',
         label: 'Upload file',
         icon: Upload,
@@ -55,10 +69,17 @@ const COMMANDS: SlashCommandItem[] = [
     },
 ];
 
+function localTimeString(now: Date = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 async function insertDailyNoteLink(
     editor: any,
     insertPos: number,
     date: string,
+    suffix = '',
 ): Promise<void> {
     try {
         const page = await ensureDailyNote(date);
@@ -72,7 +93,7 @@ async function insertDailyNoteLink(
                     type: 'mention',
                     attrs: { id: page.id, label: page.title },
                 },
-                { type: 'text', text: ' ' },
+                { type: 'text', text: suffix ? ` ${suffix} ` : ' ' },
             ])
             .run();
     } catch {
@@ -185,6 +206,32 @@ export const SlashCommand = Extension.create({
                             insertPos,
                             adjacentDate(localDateString(), -1),
                         );
+
+                        return;
+                    }
+
+                    if (item.action === 'timestamp') {
+                        const now = new Date();
+                        void insertDailyNoteLink(
+                            editor,
+                            insertPos,
+                            localDateString(now),
+                            localTimeString(now),
+                        );
+
+                        return;
+                    }
+
+                    if (item.action === 'time') {
+                        const pos = Math.min(
+                            insertPos,
+                            editor.state.doc.content.size,
+                        );
+                        editor
+                            .chain()
+                            .focus(pos)
+                            .insertContent(`${localTimeString()} `)
+                            .run();
 
                         return;
                     }
