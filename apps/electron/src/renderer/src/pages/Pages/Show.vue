@@ -550,6 +550,8 @@ function focusNextBacklink(e: Event) {
 
     if (next?.classList.contains('backlink-item')) {
         next.focus();
+    } else if (isDailyNote.value) {
+        void crossDailyNoteBoundary(-1, 'start', true);
     }
 }
 
@@ -599,8 +601,15 @@ function openAdjacentDailyNote(offset: -1 | 1): void {
 async function crossDailyNoteBoundary(
     offset: -1 | 1,
     focus: DailyNoteFocus,
+    bypassBacklinks = false,
 ): Promise<void> {
     if (!props.page.daily_date || navigatingDailyNoteBoundary) {
+        return;
+    }
+
+    if (offset < 0 && !bypassBacklinks && pageBacklinks.value.length > 0) {
+        focusFirstBacklink();
+
         return;
     }
 

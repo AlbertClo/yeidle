@@ -47,18 +47,18 @@ const COMMANDS: SlashCommandItem[] = [
         keywords: ['yesterday', 'date'],
     },
     {
+        id: 'time',
+        label: 'Time',
+        icon: Clock,
+        action: 'time',
+        keywords: ['time', 'current', 'now', 'clock'],
+    },
+    {
         id: 'timestamp',
         label: 'Timestamp',
         icon: Clock,
         action: 'timestamp',
         keywords: ['timestamp', 'datetime', 'now', 'time', 'date'],
-    },
-    {
-        id: 'time',
-        label: 'Current Time',
-        icon: Clock,
-        action: 'time',
-        keywords: ['time', 'current', 'now', 'clock'],
     },
     {
         id: 'upload',
