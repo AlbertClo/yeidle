@@ -7,6 +7,7 @@ import { loadBacklinks } from '../services/backlinks';
 import { CollapsedBlocks } from '../services/collapsedBlocks';
 import { Pins } from '../services/pins';
 import { Preferences } from '../services/preferences';
+import { Reminders } from '../services/reminders';
 
 import { navigationHistoryPageProps } from './navigationHistory';
 
@@ -76,5 +77,15 @@ export function registerWebRoutes(
             'NavigationHistory/Index',
             navigationHistoryPageProps(ctx),
         ),
+    );
+
+    router.get('/reminders', (context) =>
+        inertia.render(context, 'Reminders/Index', {
+            reminders: new Reminders(ctx).listing(),
+            pages: allPages(ctx.db()).map((p) => ({
+                id: p.id,
+                title: p.title,
+            })),
+        }),
     );
 }

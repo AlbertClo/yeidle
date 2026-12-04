@@ -43,6 +43,14 @@ export function collapsedMap(doc: LoroDoc): LoroMap {
     return doc.getMap('collapsed');
 }
 
+export function remindersMap(doc: LoroDoc): LoroMap {
+    return doc.getMap('reminders');
+}
+
+export function reminderCompletionsMap(doc: LoroDoc): LoroMap {
+    return doc.getMap('reminder_completions');
+}
+
 export class UserDocument {
     constructor(private ctx: AppContext) {}
 
@@ -80,13 +88,22 @@ export class UserDocument {
         >;
         const pins = pinsList(local).toArray() as string[];
         const collapsed = collapsedMap(local).keys();
+        const reminders = remindersMap(local).toJSON() as Record<
+            string,
+            unknown
+        >;
+        const reminderCompletions = reminderCompletionsMap(
+            local,
+        ).toJSON() as Record<string, unknown>;
 
         if (
             Object.keys(preferences).every((key) =>
                 LOCAL_ONLY_PREFERENCES.has(key),
             ) &&
             pins.length === 0 &&
-            collapsed.length === 0
+            collapsed.length === 0 &&
+            Object.keys(reminders).length === 0 &&
+            Object.keys(reminderCompletions).length === 0
         ) {
             return;
         }
@@ -125,6 +142,26 @@ export class UserDocument {
                         for (const blockId of collapsed) {
                             map.set(blockId, true);
                         }
+
+                        const targetReminders = remindersMap(doc);
+
+                        for (const [remId, value] of Object.entries(
+                            reminders,
+                        )) {
+                            if (targetReminders.get(remId) === undefined) {
+                                targetReminders.set(remId, value as never);
+                            }
+                        }
+
+                        const targetCompletions = reminderCompletionsMap(doc);
+
+                        for (const [compKey, value] of Object.entries(
+                            reminderCompletions,
+                        )) {
+                            if (targetCompletions.get(compKey) === undefined) {
+                                targetCompletions.set(compKey, value as never);
+                            }
+                        }
                     },
                 },
                 {
@@ -148,6 +185,18 @@ export class UserDocument {
 
                         for (const key of collapsedBlocks.keys()) {
                             collapsedBlocks.delete(key);
+                        }
+
+                        const localReminders = remindersMap(doc);
+
+                        for (const key of localReminders.keys()) {
+                            localReminders.delete(key);
+                        }
+
+                        const localCompletions = reminderCompletionsMap(doc);
+
+                        for (const key of localCompletions.keys()) {
+                            localCompletions.delete(key);
                         }
                     },
                 },

@@ -7,6 +7,7 @@ import { resetCloudSyncStatus } from './cloudSyncStatus';
 import { resetCollapsedNodes } from './collapsedNodes';
 import { clearPageCache } from './pageCache';
 import { resetPins } from './pins';
+import { resetRemindersCache } from './reminders';
 
 export const BEFORE_WORKSPACE_SWITCH_EVENT = 'yeidle:before-workspace-switch';
 export const WORKSPACE_CHANGED_EVENT = 'yeidle:workspace-changed';
@@ -63,6 +64,7 @@ export function resetWorkspaceCaches(): void {
     clearPageCache();
     resetPins();
     resetCollapsedNodes();
+    resetRemindersCache();
     resetCloudSyncStatus();
 
     if (typeof window !== 'undefined') {

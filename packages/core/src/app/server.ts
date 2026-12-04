@@ -9,6 +9,7 @@ import { registerKeyBindingRoutes } from './controllers/keyBindings';
 import { registerMediaRoutes } from './controllers/media';
 import { registerNavigationHistoryRoutes } from './controllers/navigationHistory';
 import { registerPageRoutes } from './controllers/pages';
+import { registerReminderRoutes } from './controllers/reminders';
 import { registerRoamImportRoutes } from './controllers/roamImport';
 import { registerUserStateRoutes } from './controllers/userState';
 import { registerWebRoutes } from './controllers/web';
@@ -49,6 +50,7 @@ export function createAppServer(
 
     registerDocumentRoutes(router, ctx);
     registerPageRoutes(router, ctx);
+    registerReminderRoutes(router, ctx);
     registerUserStateRoutes(router, ctx);
     registerMediaRoutes(router, ctx);
     registerKeyBindingRoutes(router, ctx);

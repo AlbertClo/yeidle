@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import {
+    Bell,
     Cloud,
     CloudUpload,
     CalendarDays,
@@ -85,6 +86,12 @@ const commands = computed<PaletteCommand[]>(() => [
         icon: CalendarDays,
         shortcut: bindingLabel('daily-notes'),
         run: openTodaysDailyNote,
+    },
+    {
+        id: 'reminders',
+        label: 'Reminders',
+        icon: Bell,
+        run: () => router.visit('/reminders'),
     },
     {
         id: 'navigation-history',

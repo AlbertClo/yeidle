@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher.vue';
 import { router } from '@inertiajs/vue3';
-import { CalendarDays, List, SquareTerminal } from 'lucide-vue-next';
+import { Bell, CalendarDays, List, SquareTerminal } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import AppCommandPalette from '@/components/AppCommandPalette.vue';
@@ -40,6 +40,13 @@ import {
 } from '@/stores/keyBindings';
 import { loadPins, pinnedItems, pinsChanged } from '@/stores/pins';
 import {
+    loadReminders,
+    refreshRemindersToday,
+    remainingTodayCount,
+    remindersChanged,
+} from '@/stores/reminders';
+import { WORKSPACE_CHANGED_EVENT } from '@/stores/workspaces';
+import {
     changedDocuments,
     DOCUMENTS_CHANGED_EVENT,
 } from '@/sync/documentChanges';
@@ -69,6 +76,15 @@ const mainNavItems = computed<NavItem[]>(() => [
         shortcut: bindingLabel('daily-notes'),
         isActive: props.currentPageType === 'daily',
         action: () => void openDailyNote().catch(showDailyNoteError),
+    },
+    {
+        title: 'Reminders',
+        href: '/reminders',
+        icon: Bell,
+        shortcut:
+            remainingTodayCount.value > 0
+                ? String(remainingTodayCount.value)
+                : undefined,
     },
 ]);
 
@@ -119,21 +135,42 @@ function handleNavigationShortcut(event: KeyboardEvent): void {
 }
 
 function handleDocumentsChanged(event: Event): void {
-    if (pinsChanged(changedDocuments(event))) {
+    const ids = changedDocuments(event);
+
+    if (pinsChanged(ids)) {
         void loadPins(true);
+    }
+
+    if (remindersChanged(ids)) {
+        void loadReminders(true).catch(() => undefined);
+    }
+}
+
+function handleWorkspaceChanged(): void {
+    void loadReminders(true).catch(() => undefined);
+}
+
+function handleVisibilityChange(): void {
+    if (document.visibilityState === 'visible') {
+        refreshRemindersToday();
     }
 }
 
 onMounted(() => {
     void loadKeyBindings().catch(() => undefined);
     void loadPins().catch(() => undefined);
+    void loadReminders().catch(() => undefined);
     document.addEventListener('keydown', handleNavigationShortcut);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
+    window.addEventListener(WORKSPACE_CHANGED_EVENT, handleWorkspaceChanged);
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', handleNavigationShortcut);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
     window.removeEventListener(DOCUMENTS_CHANGED_EVENT, handleDocumentsChanged);
+    window.removeEventListener(WORKSPACE_CHANGED_EVENT, handleWorkspaceChanged);
 });
 </script>
 
