@@ -23,6 +23,11 @@ export const KEY_BINDING_DEFINITIONS = [
         defaultBinding: 'Alt+D',
     },
     {
+        id: 'reminders',
+        label: 'Open Reminders',
+        defaultBinding: 'Alt+R',
+    },
+    {
         id: 'previous-daily-note',
         label: 'Open Previous Daily Note',
         defaultBinding: 'Ctrl+Shift+BracketLeft',

@@ -91,6 +91,7 @@ const commands = computed<PaletteCommand[]>(() => [
         id: 'reminders',
         label: 'Reminders',
         icon: Bell,
+        shortcut: bindingLabel('reminders'),
         run: () => router.visit('/reminders'),
     },
     {

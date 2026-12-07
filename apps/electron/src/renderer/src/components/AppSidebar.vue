@@ -42,7 +42,6 @@ import { loadPins, pinnedItems, pinsChanged } from '@/stores/pins';
 import {
     loadReminders,
     refreshRemindersToday,
-    remainingTodayCount,
     remindersChanged,
 } from '@/stores/reminders';
 import { WORKSPACE_CHANGED_EVENT } from '@/stores/workspaces';
@@ -81,10 +80,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: 'Reminders',
         href: '/reminders',
         icon: Bell,
-        shortcut:
-            remainingTodayCount.value > 0
-                ? String(remainingTodayCount.value)
-                : undefined,
+        shortcut: bindingLabel('reminders'),
     },
 ]);
 
@@ -110,6 +106,13 @@ function handleNavigationShortcut(event: KeyboardEvent): void {
     if (eventMatchesCommand(event, 'daily-notes')) {
         event.preventDefault();
         void openDailyNote().catch(showDailyNoteError);
+
+        return;
+    }
+
+    if (eventMatchesCommand(event, 'reminders')) {
+        event.preventDefault();
+        router.visit('/reminders');
 
         return;
     }

@@ -9,7 +9,7 @@ import {
 import {
     Bell,
     Calendar,
-    Check,
+    CircleCheck,
     Clock,
     FileText,
     Plus,
@@ -18,7 +18,9 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import ReminderDialog from '@/components/ReminderDialog.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
     hydrateReminders,
@@ -236,21 +238,26 @@ onBeforeUnmount(() => {
                         >
                             {{ section.title }}
                         </h2>
-                        <span
+                        <Badge
                             v-if="section.items.length > 0"
-                            class="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                            variant="secondary"
+                            class="px-2 py-0 text-[11px]"
                         >
                             {{
                                 section.items.filter((i) => !i.completed).length
                             }}
-                        </span>
+                        </Badge>
                     </div>
 
                     <div
                         v-if="section.items.length === 0 && section.emptyText"
-                        class="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
+                        class="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
                     >
-                        {{ section.emptyText }}
+                        <CircleCheck
+                            class="h-4.5 w-4.5 shrink-0"
+                            style="color: var(--link)"
+                        />
+                        <span>{{ section.emptyText }}</span>
                     </div>
 
                     <div
@@ -262,30 +269,20 @@ onBeforeUnmount(() => {
                             :key="`${occ.reminder.id}:${occ.event_date}`"
                             class="flex items-start gap-3 px-3.5 py-3 transition-colors hover:bg-accent/40"
                         >
-                            <button
-                                type="button"
-                                role="checkbox"
-                                :aria-checked="occ.completed"
+                            <Checkbox
+                                :model-value="occ.completed"
                                 :aria-label="
                                     occ.completed
                                         ? `Mark ${occ.reminder.title} incomplete`
                                         : `Mark ${occ.reminder.title} complete`
                                 "
-                                class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors"
-                                :class="
-                                    occ.completed
-                                        ? 'border-primary bg-primary text-primary-foreground'
-                                        : section.overdue
-                                          ? 'border-destructive/70 hover:border-destructive'
-                                          : 'border-muted-foreground/50 hover:border-foreground'
-                                "
-                                @click.stop="handleToggle(occ)"
-                            >
-                                <Check
-                                    v-if="occ.completed"
-                                    class="h-3.5 w-3.5"
-                                />
-                            </button>
+                                class="mt-0.5 size-5"
+                                :class="{
+                                    'border-destructive/70':
+                                        section.overdue && !occ.completed,
+                                }"
+                                @update:model-value="handleToggle(occ)"
+                            />
 
                             <button
                                 type="button"
@@ -331,12 +328,13 @@ onBeforeUnmount(() => {
                                         {{ formatDate(occ.remind_date) }}
                                     </span>
 
-                                    <span
+                                    <Badge
                                         v-if="occ.reminder.lead_days > 0"
-                                        class="rounded bg-muted px-1.5 py-0.5 text-[11px]"
+                                        variant="secondary"
+                                        class="px-1.5 py-0 text-[11px] font-normal"
                                     >
                                         Event {{ formatDate(occ.event_date) }}
-                                    </span>
+                                    </Badge>
 
                                     <span
                                         v-if="
@@ -402,11 +400,12 @@ onBeforeUnmount(() => {
                             <span class="text-sm font-medium">{{
                                 item.title
                             }}</span>
-                            <span
-                                class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                            <Badge
+                                variant="secondary"
+                                class="px-1.5 py-0 text-[11px] font-normal"
                             >
                                 {{ describeRecurrence(item.recurrence) }}
-                            </span>
+                            </Badge>
                         </div>
                         <div
                             class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"

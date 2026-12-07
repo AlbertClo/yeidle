@@ -10,6 +10,7 @@ import { Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import {
     Dialog,
     DialogContent,
@@ -21,6 +22,15 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { TimePicker } from '@/components/ui/time-picker';
+import {
     createReminder,
     deleteReminder,
     updateReminder,
@@ -29,6 +39,8 @@ import {
 
 type PageOption = { id: string; title: string };
 type RecurrenceType = ReminderRecurrence['type'];
+
+const NONE_PAGE_VALUE = '__none__';
 
 const props = defineProps<{
     open: boolean;
@@ -69,10 +81,10 @@ const recurrenceType = ref<RecurrenceType>('none');
 const interval = ref<number>(1);
 const weekdays = ref<number[]>([1]);
 const monthlyDay = ref<number>(1);
-const monthlyNth = ref<1 | 2 | 3 | 4 | -1>(1);
-const monthlyWeekday = ref<number>(1);
+const monthlyNth = ref<string>('1');
+const monthlyWeekday = ref<string>('1');
 const endDate = ref('');
-const pageId = ref('');
+const pageId = ref(NONE_PAGE_VALUE);
 const saving = ref(false);
 const deleting = ref(false);
 
@@ -119,11 +131,11 @@ function syncDefaultsFromStartDate(dateStr: string): void {
         const d = parseDateUTC(dateStr);
         const dow = d.getUTCDay();
         const dom = d.getUTCDate();
-        const nth = Math.min(4, Math.ceil(dom / 7)) as 1 | 2 | 3 | 4;
+        const nth = Math.min(4, Math.ceil(dom / 7));
 
         monthlyDay.value = dom;
-        monthlyWeekday.value = dow;
-        monthlyNth.value = nth;
+        monthlyWeekday.value = String(dow);
+        monthlyNth.value = String(nth);
         weekdays.value = [dow];
     } catch {
         // Ignore invalid intermediate date strings
@@ -142,7 +154,7 @@ function populateForm(reminder: Reminder | null): void {
         recurrenceType.value = 'none';
         interval.value = 1;
         endDate.value = '';
-        pageId.value = '';
+        pageId.value = NONE_PAGE_VALUE;
         syncDefaultsFromStartDate(today);
 
         return;
@@ -180,12 +192,12 @@ function populateForm(reminder: Reminder | null): void {
     } else if (reminder.recurrence.type === 'monthly-date') {
         monthlyDay.value = reminder.recurrence.dayOfMonth;
     } else if (reminder.recurrence.type === 'monthly-weekday') {
-        monthlyNth.value = reminder.recurrence.nth;
-        monthlyWeekday.value = reminder.recurrence.weekday;
+        monthlyNth.value = String(reminder.recurrence.nth);
+        monthlyWeekday.value = String(reminder.recurrence.weekday);
     }
 
     endDate.value = reminder.end_date ?? '';
-    pageId.value = reminder.page_id ?? '';
+    pageId.value = reminder.page_id ?? NONE_PAGE_VALUE;
 }
 
 watch(
@@ -238,13 +250,24 @@ function buildRecurrence(): ReminderRecurrence {
                     Math.max(1, Math.floor(Number(monthlyDay.value) || 1)),
                 ),
             };
-        case 'monthly-weekday':
+        case 'monthly-weekday': {
+            const parsedNth = Number(monthlyNth.value);
+            const nth: 1 | 2 | 3 | 4 | -1 =
+                parsedNth === 1 ||
+                parsedNth === 2 ||
+                parsedNth === 3 ||
+                parsedNth === 4 ||
+                parsedNth === -1
+                    ? parsedNth
+                    : 1;
+
             return {
                 type: 'monthly-weekday',
                 interval: safeInterval,
-                weekday: monthlyWeekday.value,
-                nth: monthlyNth.value,
+                weekday: Number(monthlyWeekday.value) || 0,
+                nth,
             };
+        }
         case 'yearly':
             return { type: 'yearly', interval: safeInterval };
         default:
@@ -270,7 +293,10 @@ async function handleSave(): Promise<void> {
             recurrenceType.value === 'none'
                 ? null
                 : endDate.value.trim() || null,
-        page_id: pageId.value || null,
+        page_id:
+            pageId.value && pageId.value !== NONE_PAGE_VALUE
+                ? pageId.value
+                : null,
     };
 
     try {
@@ -335,34 +361,40 @@ async function handleDelete(): Promise<void> {
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div class="flex flex-col gap-1.5">
                         <Label for="reminder-date">Event date</Label>
-                        <Input
+                        <DatePicker
                             id="reminder-date"
                             v-model="startDate"
-                            type="date"
-                            required
+                            placeholder="Pick event date"
                         />
                     </div>
                     <div class="flex flex-col gap-1.5">
                         <Label for="reminder-time">Time (optional)</Label>
-                        <Input id="reminder-time" v-model="time" type="time" />
+                        <TimePicker
+                            id="reminder-time"
+                            v-model="time"
+                            placeholder="Any time"
+                        />
                     </div>
                 </div>
 
                 <div class="flex flex-col gap-1.5">
                     <Label for="reminder-lead">Remind me</Label>
                     <div class="flex items-center gap-2">
-                        <select
-                            id="reminder-lead"
-                            v-model="leadPreset"
-                            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                            <option value="0">On the day</option>
-                            <option value="1">1 day before</option>
-                            <option value="2">2 days before</option>
-                            <option value="3">3 days before</option>
-                            <option value="7">1 week before</option>
-                            <option value="custom">Custom days before…</option>
-                        </select>
+                        <Select v-model="leadPreset">
+                            <SelectTrigger id="reminder-lead" class="w-full">
+                                <SelectValue placeholder="On the day" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="0">On the day</SelectItem>
+                                <SelectItem value="1">1 day before</SelectItem>
+                                <SelectItem value="2">2 days before</SelectItem>
+                                <SelectItem value="3">3 days before</SelectItem>
+                                <SelectItem value="7">1 week before</SelectItem>
+                                <SelectItem value="custom">
+                                    Custom days before…
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                         <Input
                             v-if="leadPreset === 'custom'"
                             v-model.number="customLeadDays"
@@ -379,22 +411,25 @@ async function handleDelete(): Promise<void> {
 
                 <div class="flex flex-col gap-2">
                     <Label for="reminder-repeat">Repeat</Label>
-                    <select
-                        id="reminder-repeat"
-                        v-model="recurrenceType"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                        <option value="none">Does not repeat</option>
-                        <option value="daily">Daily</option>
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly-date">
-                            Monthly on day of month
-                        </option>
-                        <option value="monthly-weekday">
-                            Monthly on Nth weekday (e.g. 1st Monday)
-                        </option>
-                        <option value="yearly">Yearly</option>
-                    </select>
+                    <Select v-model="recurrenceType">
+                        <SelectTrigger id="reminder-repeat" class="w-full">
+                            <SelectValue placeholder="Does not repeat" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">
+                                Does not repeat
+                            </SelectItem>
+                            <SelectItem value="daily">Daily</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                            <SelectItem value="monthly-date">
+                                Monthly on day of month
+                            </SelectItem>
+                            <SelectItem value="monthly-weekday">
+                                Monthly on Nth weekday (e.g. 1st Monday)
+                            </SelectItem>
+                            <SelectItem value="yearly">Yearly</SelectItem>
+                        </SelectContent>
+                    </Select>
 
                     <div
                         v-if="recurrenceType !== 'none'"
@@ -434,20 +469,21 @@ async function handleDelete(): Promise<void> {
                             v-if="recurrenceType === 'weekly'"
                             class="flex flex-wrap gap-1.5"
                         >
-                            <button
+                            <Button
                                 v-for="day in WEEKDAYS"
                                 :key="day.value"
                                 type="button"
-                                class="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
-                                :class="
+                                size="sm"
+                                :variant="
                                     weekdays.includes(day.value)
-                                        ? 'border-primary bg-primary text-primary-foreground'
-                                        : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                                        ? 'default'
+                                        : 'outline'
                                 "
+                                class="h-7 px-2.5 text-xs"
                                 @click="toggleWeekday(day.value)"
                             >
                                 {{ day.short }}
-                            </button>
+                            </Button>
                         </div>
 
                         <div
@@ -469,44 +505,48 @@ async function handleDelete(): Promise<void> {
                             class="flex flex-wrap items-center gap-2 text-sm"
                         >
                             <span class="text-muted-foreground">On the</span>
-                            <select
-                                v-model.number="monthlyNth"
-                                class="flex h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                            >
-                                <option
-                                    v-for="ord in ORDINALS"
-                                    :key="ord.value"
-                                    :value="ord.value"
-                                >
-                                    {{ ord.label }}
-                                </option>
-                            </select>
-                            <select
-                                v-model.number="monthlyWeekday"
-                                class="flex h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                            >
-                                <option
-                                    v-for="day in WEEKDAYS"
-                                    :key="day.value"
-                                    :value="day.value"
-                                >
-                                    {{ day.label }}
-                                </option>
-                            </select>
+                            <Select v-model="monthlyNth">
+                                <SelectTrigger class="h-8 w-24">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="ord in ORDINALS"
+                                        :key="ord.value"
+                                        :value="String(ord.value)"
+                                    >
+                                        {{ ord.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Select v-model="monthlyWeekday">
+                                <SelectTrigger class="h-8 w-36">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="day in WEEKDAYS"
+                                        :key="day.value"
+                                        :value="String(day.value)"
+                                    >
+                                        {{ day.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
 
-                        <div class="flex items-center gap-2 text-sm">
+                        <div class="flex flex-col gap-1.5">
                             <Label
                                 for="reminder-end-date"
-                                class="shrink-0 font-normal text-muted-foreground"
+                                class="font-normal text-muted-foreground"
                             >
                                 Ends (optional)
                             </Label>
-                            <Input
+                            <DatePicker
                                 id="reminder-end-date"
                                 v-model="endDate"
-                                type="date"
-                                class="h-8"
+                                clearable
+                                placeholder="No end date"
                             />
                         </div>
                     </div>
@@ -514,30 +554,32 @@ async function handleDelete(): Promise<void> {
 
                 <div v-if="pages.length > 0" class="flex flex-col gap-1.5">
                     <Label for="reminder-page">Link to page (optional)</Label>
-                    <select
-                        id="reminder-page"
-                        v-model="pageId"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                        <option value="">None</option>
-                        <option
-                            v-for="page in pages"
-                            :key="page.id"
-                            :value="page.id"
-                        >
-                            {{ page.title || '[untitled]' }}
-                        </option>
-                    </select>
+                    <Select v-model="pageId">
+                        <SelectTrigger id="reminder-page" class="w-full">
+                            <SelectValue placeholder="None" />
+                        </SelectTrigger>
+                        <SelectContent class="max-h-60">
+                            <SelectItem :value="NONE_PAGE_VALUE">
+                                None
+                            </SelectItem>
+                            <SelectItem
+                                v-for="page in pages"
+                                :key="page.id"
+                                :value="page.id"
+                            >
+                                {{ page.title || '[untitled]' }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
 
                 <div class="flex flex-col gap-1.5">
                     <Label for="reminder-notes">Notes (optional)</Label>
-                    <textarea
+                    <Textarea
                         id="reminder-notes"
                         v-model="notes"
                         rows="2"
                         placeholder="Optional details…"
-                        class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                     />
                 </div>
 

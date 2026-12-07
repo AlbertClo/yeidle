@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { useMediaQuery } from '@vueuse/core';
 import {
+    Bell,
     CalendarDays,
     FileText,
     Pin,
@@ -24,6 +25,7 @@ import {
 import { useSoftKeyboard } from '@/composables/useSoftKeyboard';
 import { openDailyNote } from '@/dailyNotes';
 import { loadPins, pinnedItems } from '@/stores/pins';
+import { remainingTodayCount } from '@/stores/reminders';
 import type { Page } from '@/types/node';
 import { openCommandPalette } from '@/ui/commandPalette';
 import { requestInitialPageFocus } from '@/ui/pageFocus';
@@ -148,6 +150,15 @@ const actions: RadialAction[] = [
         ty: -129,
         delayMs: 75,
         run: createQuickNote,
+    },
+    {
+        id: 'reminders',
+        label: 'Reminders',
+        icon: Bell,
+        tx: 0,
+        ty: -176,
+        delayMs: 90,
+        run: () => router.visit('/reminders'),
     },
 ];
 
@@ -334,7 +345,7 @@ onBeforeUnmount(() => {
             <div
                 v-if="hoveredAction"
                 aria-live="polite"
-                class="pointer-events-none absolute right-0 bottom-48 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
+                class="pointer-events-none absolute right-0 bottom-56 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium whitespace-nowrap text-popover-foreground shadow-md"
             >
                 {{ hoveredAction.label }}
             </div>
@@ -369,6 +380,12 @@ onBeforeUnmount(() => {
                 @click.stop.prevent="trigger(action)"
             >
                 <component :is="action.icon" class="size-5" />
+                <span
+                    v-if="action.id === 'reminders' && remainingTodayCount > 0"
+                    class="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums shadow-xs"
+                >
+                    {{ remainingTodayCount }}
+                </span>
             </button>
 
             <button

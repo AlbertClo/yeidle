@@ -26,6 +26,7 @@ export const DEFAULT_KEY_BINDINGS: Record<string, string> = {
     'new-window': 'Mod+Shift+N',
     'all-pages': 'Alt+A',
     'daily-notes': 'Alt+D',
+    reminders: 'Alt+R',
     'previous-daily-note': 'Ctrl+Shift+BracketLeft',
     'next-daily-note': 'Ctrl+Shift+BracketRight',
     'navigation-history': 'Mod+H',

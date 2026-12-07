@@ -122,7 +122,8 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
 };
 
 // The app's own routes; everything else goes to the network
-const APP_PATHS = /^\/(api\/|pages(\/|$)|navigation-history(\/|$)|$)/;
+const APP_PATHS =
+    /^\/(api\/|pages(\/|$)|navigation-history(\/|$)|reminders(\/|$)|$)/;
 
 function isCoreRequest(request: Request): boolean {
     const url = new URL(request.url);
