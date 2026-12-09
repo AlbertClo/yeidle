@@ -64,6 +64,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { serializeSliceToMarkdown } from '@/editor/clipboardMarkdown';
 import { moveNodeTransaction } from '@/editor/moveNode';
+import { splitParentIntoFirstChildTransaction } from '@/editor/splitParentWithChildren';
 import { handleMarkdownPaste } from '@/editor/pasteMarkdown';
 import { blocksPlainText } from '@/editor/nodeText';
 import {
@@ -2085,6 +2086,17 @@ const AlwaysSplitListItem = Extension.create({
                 }
 
                 if (startCodeBlockFromFence(editor)) {
+                    return true;
+                }
+
+                const splitChildTr = splitParentIntoFirstChildTransaction(
+                    editor.state,
+                    (blockId) => blockId !== null && isNodeCollapsed(blockId),
+                );
+
+                if (splitChildTr) {
+                    editor.view.dispatch(splitChildTr);
+
                     return true;
                 }
 
