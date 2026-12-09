@@ -64,6 +64,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { serializeSliceToMarkdown } from '@/editor/clipboardMarkdown';
 import { moveNodeTransaction } from '@/editor/moveNode';
+import { handleMarkdownPaste } from '@/editor/pasteMarkdown';
 import { blocksPlainText } from '@/editor/nodeText';
 import {
     countNodes,
@@ -4213,6 +4214,15 @@ const editor = useEditor({
             class: 'outline-none',
         },
         clipboardTextSerializer: (slice) => serializeSliceToMarkdown(slice),
+        handlePaste: (view, event) => {
+            if (handleMarkdownPaste(view, event)) {
+                userHasInteracted = true;
+
+                return true;
+            }
+
+            return false;
+        },
         handleDOMEvents: {
             mousedown: (view, event) => handleEditorMouseDown(view, event),
             touchstart: (view, event) => handleControlTouchStart(view, event),
